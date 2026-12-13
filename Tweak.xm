@@ -1,182 +1,7 @@
 #import <UIKit/UIKit.h>
-#import <objc/runtime.h>
-#import <objc/message.h>
 
 // ============================================================================
-// 1. LƯU CẤU HÌNH (NSUserDefaults)
-// ============================================================================
-static NSString * const kTTCNoAdsKey      = @"TTC_NoAds";
-static NSString * const kTTCCleanUIKey    = @"TTC_CleanUI";
-static NSString * const kTTCDownloadKey   = @"TTC_NoWatermarkDownload";
-static NSString * const kTTCAutoScrollKey = @"TTC_AutoScroll";
-
-static BOOL TTCGetBool(NSString *key, BOOL defaultValue) {
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    return ([d objectForKey:key] == nil) ? defaultValue : [d boolForKey:key];
-}
-
-static void TTCSetBool(NSString *key, BOOL value) {
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    [d setBool:value forKey:key];
-    [d synchronize];
-}
-
-// ============================================================================
-// 2. TÌM TOP VIEW CONTROLLER & CỬA SỔ ĐANG HOẠT ĐỘNG
-// ============================================================================
-static UIWindow *TTCFindActiveWindow(void) {
-    for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
-            for (UIWindow *w in scene.windows) {
-                if (w.isKeyWindow) return w;
-            }
-            if (scene.windows.count > 0) return scene.windows.firstObject;
-        }
-    }
-    return [UIApplication sharedApplication].windows.firstObject;
-}
-
-static UIViewController *TTCFindTopVC(void) {
-    UIWindow *win = TTCFindActiveWindow();
-    UIViewController *vc = win.rootViewController;
-    while (vc.presentedViewController) {
-        vc = vc.presentedViewController;
-    }
-    if ([vc isKindOfClass:[UITabBarController class]]) {
-        vc = ((UITabBarController *)vc).selectedViewController ?: vc;
-    }
-    if ([vc isKindOfClass:[UINavigationController class]]) {
-        vc = ((UINavigationController *)vc).visibleViewController ?: vc;
-    }
-    return vc;
-}
-
-// ============================================================================
-// 3. THỰC THI GIAO DIỆN SẠCH (CLEAN UI) & TỰ ĐỘNG LƯỚT VIDEO (AUTO SCROLL)
-// ============================================================================
-static const void *kTTCHiddenByCleanUIKey = &kTTCHiddenByCleanUIKey;
-
-static BOOL TTCIsPlayerOrScrollContainer(UIView *v) {
-    if ([v isKindOfClass:[UIScrollView class]]) return YES;
-    NSString *cls = NSStringFromClass([v class]);
-    if ([cls containsString:@"Player"] || [cls containsString:@"Video"] || [cls containsString:@"Feed"] || [cls containsString:@"Scroll"] || [cls containsString:@"Collection"] || [cls containsString:@"Table"]) {
-        if (CGRectGetWidth(v.bounds) > 250 && CGRectGetHeight(v.bounds) > 400) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-static void TTCScanAndToggleCleanUIInView(UIView *root, BOOL cleanEnabled, int depth) {
-    if (!root || depth > 10) return;
-
-    for (UIView *sub in root.subviews) {
-        NSString *cls = NSStringFromClass([sub class]);
-        BOOL isCandidateOverlay = ([cls containsString:@"Button"] ||
-                                   [cls containsString:@"Label"] ||
-                                   [cls containsString:@"Interaction"] ||
-                                   [cls containsString:@"Action"] ||
-                                   [cls containsString:@"Badge"] ||
-                                   [cls containsString:@"Search"] ||
-                                   [cls containsString:@"Tag"]);
-
-        BOOL isMainPlayer = TTCIsPlayerOrScrollContainer(sub);
-        BOOL isTabBar = ([sub isKindOfClass:[UITabBar class]] || [cls containsString:@"TabBar"]);
-
-        if (!isMainPlayer && !isTabBar && isCandidateOverlay) {
-            if (cleanEnabled) {
-                if (!sub.hidden && sub.alpha > 0.01) {
-                    objc_setAssociatedObject(sub, kTTCHiddenByCleanUIKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                    sub.hidden = YES;
-                }
-            } else {
-                if ([objc_getAssociatedObject(sub, kTTCHiddenByCleanUIKey) boolValue]) {
-                    sub.hidden = NO;
-                    objc_setAssociatedObject(sub, kTTCHiddenByCleanUIKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                }
-            }
-        }
-
-        if (!isMainPlayer) {
-            TTCScanAndToggleCleanUIInView(sub, cleanEnabled, depth + 1);
-        }
-    }
-}
-
-static void TTCApplyCleanUIState(void) {
-    BOOL enabled = TTCGetBool(kTTCCleanUIKey, NO);
-    UIWindow *win = TTCFindActiveWindow();
-    if (!win) return;
-    TTCScanAndToggleCleanUIInView(win, enabled, 0);
-}
-
-static UIScrollView *TTCFindMainFeedScrollViewInView(UIView *v, int depth) {
-    if (!v || depth > 10) return nil;
-    if ([v isKindOfClass:[UIScrollView class]]) {
-        UIScrollView *sv = (UIScrollView *)v;
-        if (CGRectGetHeight(sv.bounds) > 450 && sv.contentSize.height > CGRectGetHeight(sv.bounds) * 1.5) {
-            return sv;
-        }
-    }
-    for (UIView *sub in [v.subviews reverseObjectEnumerator]) {
-        UIScrollView *found = TTCFindMainFeedScrollViewInView(sub, depth + 1);
-        if (found) return found;
-    }
-    return nil;
-}
-
-static void TTCScrollToNextVideoIfEnabled(void) {
-    if (!TTCGetBool(kTTCAutoScrollKey, NO)) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *win = TTCFindActiveWindow();
-        UIScrollView *feed = TTCFindMainFeedScrollViewInView(win, 0);
-        if (!feed) return;
-
-        CGFloat pageH = CGRectGetHeight(feed.bounds);
-        if (pageH <= 0) return;
-
-        CGFloat nextY = feed.contentOffset.y + pageH;
-        CGFloat maxY = MAX(0, feed.contentSize.height - pageH);
-        if (nextY <= maxY + 5.0) {
-            [feed setContentOffset:CGPointMake(feed.contentOffset.x, nextY) animated:YES];
-        }
-    });
-}
-
-@interface TTCPlaybackObserver : NSObject
-+ (instancetype)shared;
-- (void)startObserving;
-- (void)handleVideoEnded:(NSNotification *)note;
-@end
-
-@implementation TTCPlaybackObserver
-
-+ (instancetype)shared {
-    static TTCPlaybackObserver *obs = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        obs = [[TTCPlaybackObserver alloc] init];
-        [obs startObserving];
-    });
-    return obs;
-}
-
-- (void)startObserving {
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(handleVideoEnded:)
-                                                 name:@"AVPlayerItemDidPlayToEndTimeNotification"
-                                               object:nil];
-}
-
-- (void)handleVideoEnded:(NSNotification *)note {
-    (void)note;
-    TTCScrollToNextVideoIfEnabled();
-}
-
-@end
-
-// ============================================================================
-// 4. DỌN DẸP TỆP RÁC (CACHES, TMP & GURD_CACHE)
+// 1. DỌN DẸP TỆP RÁC (CACHES, TMP & GURD_CACHE)
 // ============================================================================
 static unsigned long long TTCRemovePathAndMeasure(NSString *path, NSFileManager *fm) {
     if (path.length == 0 || ![fm fileExistsAtPath:path]) return 0;
@@ -208,4 +33,187 @@ static unsigned long long TTCRemovePathAndMeasure(NSString *path, NSFileManager 
 }
 
 static NSString *TTCCleanJunkFiles(void) {
-    NSFileManager *fm = [NSFile
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *homeDir = NSHomeDirectory();
+    NSString *cacheDir = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject ?: @"";
+    NSString *tmpDir = NSTemporaryDirectory() ?: @"";
+
+    NSArray<NSString *> *targets = @[
+        cacheDir,
+        tmpDir,
+        [homeDir stringByAppendingPathComponent:@"Application/Gurd_cache"],
+        [homeDir stringByAppendingPathComponent:@"Library/Application/Gurd_cache"],
+        [cacheDir stringByAppendingPathComponent:@"Gurd_cache"],
+        [cacheDir stringByAppendingPathComponent:@"Application/Gurd_cache"]
+    ];
+
+    unsigned long long freedBytes = 0;
+    for (NSString *target in targets) {
+        freedBytes += TTCRemovePathAndMeasure(target, fm);
+    }
+
+    double freedMB = (double)freedBytes / (1024.0 * 1024.0);
+    return [NSString stringWithFormat:@"Đã dọn xong (kèm Gurd_cache): ~%.2f MB.", freedMB];
+}
+
+// ============================================================================
+// 2. MÀN HÌNH DỌN TỆP RÁC
+// ============================================================================
+@interface TTCJunkViewController : UITableViewController
+@end
+
+@implementation TTCJunkViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"TikTokCleaner - Dọn rác";
+    self.tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleInsetGrouped];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Xong"
+                                                                              style:UIBarButtonItemStyleDone
+                                                                             target:self
+                                                                             action:@selector(closeVC)];
+}
+
+- (void)closeVC {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return 1;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return 1;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    return @"Gõ đúp 2 ngón tay vào màn hình bất kỳ để mở lại bảng này.";
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"TTCJunkCell"];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"TTCJunkCell"];
+    }
+    cell.textLabel.text = @"Dọn dẹp tệp rác";
+    cell.detailTextLabel.text = @"Xóa Caches, tmp và Gurd_cache";
+    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    NSString *msg = TTCCleanJunkFiles();
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Dọn dẹp tệp rác"
+                                                                message:msg
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
+@end
+
+// ============================================================================
+// 3. MỞ BẢNG BẰNG GÕ ĐÚP 2 NGÓN TAY
+// ============================================================================
+static UIViewController *TTCFindTopVC(void) {
+    UIWindow *win = nil;
+    for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
+            for (UIWindow *w in scene.windows) {
+                if (w.isKeyWindow) { win = w; break; }
+            }
+            if (!win && scene.windows.count > 0) win = scene.windows.firstObject;
+        }
+    }
+    if (!win) win = [UIApplication sharedApplication].windows.firstObject;
+
+    UIViewController *vc = win.rootViewController;
+    while (vc.presentedViewController) {
+        vc = vc.presentedViewController;
+    }
+    if ([vc isKindOfClass:[UITabBarController class]]) {
+        vc = ((UITabBarController *)vc).selectedViewController ?: vc;
+    }
+    if ([vc isKindOfClass:[UINavigationController class]]) {
+        vc = ((UINavigationController *)vc).visibleViewController ?: vc;
+    }
+    return vc;
+}
+
+@interface TTCJunkOpener : NSObject
++ (instancetype)shared;
+- (void)presentJunkMenu;
+- (void)bindGestureToWindow:(UIWindow *)win;
+- (void)bindAllWindows;
+@end
+
+@implementation TTCJunkOpener
+
++ (instancetype)shared {
+    static TTCJunkOpener *inst = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        inst = [[TTCJunkOpener alloc] init];
+    });
+    return inst;
+}
+
+- (void)bindGestureToWindow:(UIWindow *)win {
+    if (!win) return;
+    for (UIGestureRecognizer *g in win.gestureRecognizers) {
+        if ([g.name isEqualToString:@"TTC_Junk2FingerTap"]) return;
+    }
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onTap:)];
+    tap.numberOfTouchesRequired = 2;
+    tap.numberOfTapsRequired = 2;
+    tap.cancelsTouchesInView = NO;
+    tap.name = @"TTC_Junk2FingerTap";
+    [win addGestureRecognizer:tap];
+}
+
+- (void)bindAllWindows {
+    for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]]) {
+            for (UIWindow *w in scene.windows) {
+                [self bindGestureToWindow:w];
+            }
+        }
+    }
+    for (UIWindow *w in [UIApplication sharedApplication].windows) {
+        [self bindGestureToWindow:w];
+    }
+}
+
+- (void)onTap:(UITapGestureRecognizer *)tap {
+    if (tap.state == UIGestureRecognizerStateRecognized) {
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+        [self presentJunkMenu];
+    }
+}
+
+- (void)presentJunkMenu {
+    UIViewController *top = TTCFindTopVC();
+    if (!top || [top isKindOfClass:[TTCJunkViewController class]]) return;
+
+    TTCJunkViewController *vc = [[TTCJunkViewController alloc] init];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    [top presentViewController:nav animated:YES completion:nil];
+}
+
+@end
+
+%hook UIWindow
+- (void)makeKeyAndVisible {
+    %orig;
+    [[TTCJunkOpener shared] bindGestureToWindow:self];
+}
+%end
+
+%ctor {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[TTCJunkOpener shared] bindAllWindows];
+    });
+}
