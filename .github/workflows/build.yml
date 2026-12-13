@@ -59,7 +59,7 @@ jobs:
           curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
           cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
 
-      - name: Ensure TikTokVN.plist exists
+      - name: Ensure TikTokVN.plist and control exist
         run: |
           if [ ! -f "TikTokVN.plist" ] && [ ! -f "Filter.plist" ]; then
             cat <<'EOF' > TikTokVN.plist
@@ -72,6 +72,21 @@ jobs:
             };
           }
           EOF
+          fi
+
+          if [ ! -f "control" ]; then
+            cat <<'EOF' > control
+          Package: com.ducduyz505.tiktokvn
+          Name: TikTokVN
+          Version: 1.0.0
+          Architecture: iphoneos-arm64
+          Description: TikTokVN tweak
+          Maintainer: ducduyz505
+          Author: ducduyz505
+          Section: Tweaks
+          EOF
+          elif ! grep -qE '^Package:' control; then
+            sed -i '1i Package: com.ducduyz505.tiktokvn' control
           fi
 
       - name: Build tweak package
