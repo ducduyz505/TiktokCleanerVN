@@ -322,7 +322,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [_scrollView addSubview:_tipBoxView];
 
     _tipLabel = [[UILabel alloc] init];
-    _tipLabel.text = @"💡 Mẹo mở nhanh: Nhấn giữ biểu tượng kính lúp 🔍 (hoặc gõ đúp 2 ngón tay) để mở lại bảng này.";
+    _tipLabel.text = @"💡 Mẹo mở nhanh: Nhấn giữ biểu tượng kính lúp 🔍 để mở lại bảng này.";
     _tipLabel.textColor = [UIColor colorWithWhite:0.75 alpha:1.0];
     _tipLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     _tipLabel.numberOfLines = 2;
@@ -463,7 +463,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
 @end
 
 // ============================================================================
-// 4. MỞ BẢNG BẰNG NHẤN GIỮ KÍNH LÚP (HOẶC GÕ ĐÚP 2 NGÓN TAY DỰ PHÒNG)
+// 4. MỞ BẢNG BẰNG NHẤN GIỮ KÍNH LÚP
 // ============================================================================
 static UIViewController *TTCFindTopVC(void) {
     UIWindow *win = nil;
@@ -493,7 +493,7 @@ static UIViewController *TTCFindTopVC(void) {
     return vc;
 }
 
-@interface TTCJunkOpener : NSObject
+@interface TTCJunkOpener : NSObject <UIGestureRecognizerDelegate>
 + (instancetype)shared;
 - (void)presentJunkMenu;
 - (void)bindGestureToWindow:(UIWindow *)win;
@@ -512,40 +512,47 @@ static UIViewController *TTCFindTopVC(void) {
     return inst;
 }
 
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    return YES;
+}
+
 - (void)attachLongPressIfNeededToView:(UIView *)v {
-    if (!v || !v.userInteractionEnabled) return;
+    if (!v || !v.userInteractionEnabled || v.hidden || v.alpha < 0.05) return;
     for (UIGestureRecognizer *g in v.gestureRecognizers) {
         if ([g.name isEqualToString:@"TTC_SearchLongPress"]) return;
     }
     UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(onLongPress:)];
-    lp.minimumPressDuration = 0.55;
-    lp.cancelsTouchesInView = YES;
+    lp.minimumPressDuration = 0.5;
+    lp.cancelsTouchesInView = NO;
+    lp.delegate = self;
     lp.name = @"TTC_SearchLongPress";
     [v addGestureRecognizer:lp];
 }
 
 - (void)bindLongPressToSearchViewsInView:(UIView *)root depth:(int)depth {
-    if (!root || depth > 14) return;
+    if (!root || depth > 16) return;
 
-    NSString *cls = NSStringFromClass([root class]);
+    NSString *cls = NSStringFromClass([root class]).lowercaseString ?: @"";
     NSString *accLabel = root.accessibilityLabel.lowercaseString ?: @"";
     NSString *accId = root.accessibilityIdentifier.lowercaseString ?: @"";
 
-    BOOL matchesSearchName = ([cls.lowercaseString containsString:@"search"] ||
+    BOOL matchesSearchName = ([cls containsString:@"search"] ||
                               [accLabel containsString:@"search"] ||
                               [accLabel containsString:@"tìm"] ||
                               [accId containsString:@"search"]);
 
-    // Kiểm tra nút nhỏ ở vùng góc trên bên phải (nơi đặt icon kính lúp trên feed)
-    UIWindow *win = root.window;
     BOOL isTopRightIcon = NO;
-    if (win && CGRectGetWidth(root.bounds) > 18 && CGRectGetWidth(root.bounds) < 90 &&
-        CGRectGetHeight(root.bounds) > 18 && CGRectGetHeight(root.bounds) < 90) {
-        CGRect frameInWin = [root convertRect:root.bounds toView:win];
-        CGFloat screenW = CGRectGetWidth(win.bounds);
-        if (CGRectGetMinY(frameInWin) < 130.0 && CGRectGetMaxX(frameInWin) > screenW - 95.0) {
-            if ([root isKindOfClass:[UIControl class]] || [root isKindOfClass:[UIImageView class]] || root.gestureRecognizers.count > 0) {
-                isTopRightIcon = YES;
+    CGRect b = root.bounds;
+    if (CGRectGetWidth(b) >= 16 && CGRectGetWidth(b) <= 96 &&
+        CGRectGetHeight(b) >= 16 && CGRectGetHeight(b) <= 96) {
+        UIWindow *win = root.window;
+        if (win && CGRectGetWidth(win.bounds) > 0 && CGRectGetHeight(win.bounds) > 0) {
+            CGRect frameInWin = [root convertRect:b toView:win];
+            CGFloat screenW = CGRectGetWidth(win.bounds);
+            if (CGRectGetMinY(frameInWin) < 140.0 && CGRectGetMaxX(frameInWin) > screenW - 105.0) {
+                if ([root isKindOfClass:[UIControl class]] || [root isKindOfClass:[UIImageView class]] || root.gestureRecognizers.count > 0) {
+                    isTopRightIcon = YES;
+                }
             }
         }
     }
@@ -562,18 +569,6 @@ static UIViewController *TTCFindTopVC(void) {
 - (void)bindGestureToWindow:(UIWindow *)win {
     if (!win) return;
     [self bindLongPressToSearchViewsInView:win depth:0];
-
-    for (UIGestureRecognizer *g in win.gestureRecognizers) {
-        if ([g.name isEqualToString:@"TTC_Junk2FingerTap"]) return;
-    }
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onTap:)];
-    tap.numberOfTouchesRequired = 2;
-    tap.numberOfTapsRequired = 2;
-    tap.cancelsTouchesInView = NO;
-    tap.delaysTouchesBegan = NO;
-    tap.delaysTouchesEnded = NO;
-    tap.name = @"TTC_Junk2FingerTap";
-    [win addGestureRecognizer:tap];
 }
 
 - (void)bindAllWindows {
@@ -594,13 +589,8 @@ static UIViewController *TTCFindTopVC(void) {
 
 - (void)onLongPress:(UILongPressGestureRecognizer *)lp {
     if (lp.state == UIGestureRecognizerStateBegan) {
-        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-        [self presentJunkMenu];
-    }
-}
-
-- (void)onTap:(UITapGestureRecognizer *)tap {
-    if (tap.state == UIGestureRecognizerStateRecognized) {
+        lp.enabled = NO;
+        lp.enabled = YES;
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
         [self presentJunkMenu];
     }
@@ -616,6 +606,19 @@ static UIViewController *TTCFindTopVC(void) {
 }
 
 @end
+
+%hook UIViewController
+
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.view.window) {
+            [[TTCJunkOpener shared] bindLongPressToSearchViewsInView:self.view.window depth:0];
+        }
+    });
+}
+
+%end
 
 %hook UIWindow
 
@@ -643,6 +646,22 @@ static UIViewController *TTCFindTopVC(void) {
 - (void)layoutSubviews {
     %orig;
     [[TTCJunkOpener shared] bindLongPressToSearchViewsInView:self depth:0];
+}
+
+%end
+
+%hook UIApplication
+
+- (void)sendEvent:(UIEvent *)event {
+    %orig;
+    if (event.type == UIEventTypeTouches) {
+        static NSTimeInterval lastScan = 0;
+        NSTimeInterval now = CACurrentMediaTime();
+        if (now - lastScan > 1.2) {
+            lastScan = now;
+            [[TTCJunkOpener shared] bindAllWindows];
+        }
+    }
 }
 
 %end
