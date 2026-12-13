@@ -19,36 +19,36 @@ jobs:
 
       - name: Setup Theos and Darwin/iOS toolchain
         run: |
-          export THEOS=\C:\Users\duy/theos
-          git clone --recursive https://github.com/theos/theos.git "\"
-          mkdir -p "\/toolchain/linux/iphone/bin"
+          THEOS="$HOME/theos"
+          export THEOS
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain/linux/iphone/bin"
 
-          ln -sf "\"   "\/toolchain/linux/iphone/bin/clang"
-          ln -sf "\" "\/toolchain/linux/iphone/bin/clang++"
-          ln -sf "\"      "\/toolchain/linux/iphone/bin/ar"
+          ln -sf "$(command -v clang)"   "$THEOS/toolchain/linux/iphone/bin/clang"
+          ln -sf "$(command -v clang++)" "$THEOS/toolchain/linux/iphone/bin/clang++"
+          ln -sf "$(command -v ar)"      "$THEOS/toolchain/linux/iphone/bin/ar"
 
-          # Wrapper ld cho ld.lld chạy theo flavor darwin (Mach-O) thay vì ELF Linux
-          cat <<'EOF' > "\/toolchain/linux/iphone/bin/ld"
+          cat <<'EOF' > "$THEOS/toolchain/linux/iphone/bin/ld"
           #!/usr/bin/env bash
-          exec ld.lld -flavor darwin "\$@"
+          exec ld.lld -flavor darwin "$@"
           EOF
-          chmod +x "\/toolchain/linux/iphone/bin/ld"
+          chmod +x "$THEOS/toolchain/linux/iphone/bin/ld"
 
-          # Wrapper ldid tối thiểu nếu gói .deb yêu cầu bước sign/package
           if ! command -v ldid >/dev/null 2>&1; then
-            cat <<'EOF' > "\/toolchain/linux/iphone/bin/ldid"
+            cat <<'EOF' > "$THEOS/toolchain/linux/iphone/bin/ldid"
             #!/usr/bin/env bash
             exit 0
             EOF
-            chmod +x "\/toolchain/linux/iphone/bin/ldid"
+            chmod +x "$THEOS/toolchain/linux/iphone/bin/ldid"
           fi
 
           curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
-          cp -r /tmp/sdks-master/*.sdk "\/sdks/"
+          cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
 
       - name: Build tweak package
         run: |
-          export THEOS=\C:\Users\duy/theos
+          THEOS="$HOME/theos"
+          export THEOS
           make package FINALPACKAGE=1
 
       - name: Upload deb artifact
