@@ -13,10 +13,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Fix libtinfo
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot git perl unzip curl xz-utils
+          sudo apt-get install -y fakeroot git perl unzip curl xz-utils libncurses6
+          sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
 
       - name: Setup Theos, Toolchain & iOS SDK
         run: |
@@ -39,7 +40,7 @@ jobs:
         env:
           THEOS: /home/runner/theos
         run: |
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64
           mkdir -p output
           find .theos -name "*.dylib" -exec cp {} output/ \;
 
