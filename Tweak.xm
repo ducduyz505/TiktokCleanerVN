@@ -1,8 +1,5 @@
 #import <UIKit/UIKit.h>
 
-// ============================================================================
-// 1. DỌN DẸP TỆP RÁC (CACHES, TMP & GURD_CACHE)
-// ============================================================================
 static unsigned long long TTCRemovePathAndMeasure(NSString *path, NSFileManager *fm) {
     if (path.length == 0 || ![fm fileExistsAtPath:path]) return 0;
 
@@ -41,10 +38,8 @@ static NSString *TTCCleanJunkFiles(void) {
     NSArray<NSString *> *targets = @[
         cacheDir,
         tmpDir,
-        [homeDir stringByAppendingPathComponent:@"Application/Gurd_cache"],
-        [homeDir stringByAppendingPathComponent:@"Library/Application/Gurd_cache"],
-        [cacheDir stringByAppendingPathComponent:@"Gurd_cache"],
-        [cacheDir stringByAppendingPathComponent:@"Application/Gurd_cache"]
+        [homeDir stringByAppendingPathComponent:@"Library/Application Support/gurd_cache"],
+        [homeDir stringByAppendingPathComponent:@"Application Support/gurd_cache"]
     ];
 
     unsigned long long freedBytes = 0;
@@ -53,12 +48,9 @@ static NSString *TTCCleanJunkFiles(void) {
     }
 
     double freedMB = (double)freedBytes / (1024.0 * 1024.0);
-    return [NSString stringWithFormat:@"Đã dọn xong (kèm Gurd_cache): ~%.2f MB.", freedMB];
+    return [NSString stringWithFormat:@"Đã dọn xong (kèm gurd_cache): ~%.2f MB.", freedMB];
 }
 
-// ============================================================================
-// 2. MÀN HÌNH DỌN TỆP RÁC
-// ============================================================================
 @interface TTCJunkViewController : UITableViewController
 @end
 
@@ -96,7 +88,7 @@ static NSString *TTCCleanJunkFiles(void) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"TTCJunkCell"];
     }
     cell.textLabel.text = @"Dọn dẹp tệp rác";
-    cell.detailTextLabel.text = @"Xóa Caches, tmp và Gurd_cache";
+    cell.detailTextLabel.text = @"Xóa Caches, tmp và Library/Application Support/gurd_cache";
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
@@ -114,9 +106,6 @@ static NSString *TTCCleanJunkFiles(void) {
 
 @end
 
-// ============================================================================
-// 3. MỞ BẢNG BẰNG GÕ ĐÚP 2 NGÓN TAY
-// ============================================================================
 static UIViewController *TTCFindTopVC(void) {
     UIWindow *win = nil;
     for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
