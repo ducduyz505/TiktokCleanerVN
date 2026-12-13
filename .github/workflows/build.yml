@@ -16,11 +16,19 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot git perl clang lld unzip curl
+          sudo apt-get install -y fakeroot git perl unzip curl xz-utils
 
-      - name: Setup Theos & iOS SDK
+      - name: Setup Theos, Toolchain & iOS SDK
         run: |
           git clone --recursive https://github.com/theos/theos.git ~/theos
+          
+          # Tải iOS Toolchain cho Linux
+          mkdir -p ~/theos/toolchain/linux/iphone
+          curl -L https://github.com/sbingner/llvm-project/releases/latest/download/linux-ios-arm64e-clang-toolchain.tar.lzma -o toolchain.tar.lzma
+          tar -xaf toolchain.tar.lzma -C ~/theos/toolchain/linux/iphone --strip-components=1
+          rm -f toolchain.tar.lzma
+          
+          # Tải iOS SDK
           mkdir -p ~/theos/sdks
           curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
           unzip -q sdks.zip
