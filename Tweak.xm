@@ -146,7 +146,10 @@ static void TTCScrollToNextVideoIfEnabled(void) {
 @interface TTCPlaybackObserver : NSObject
 + (instancetype)shared;
 - (void)startObserving;
-- (void)handleVideoEnded:(NSNotification *)note;
+- (void)handleVideoEnded:(NSNotification *)note {
+    (void)note;
+    TTCScrollToNextVideoIfEnabled();
+};
 @end
 
 @implementation TTCPlaybackObserver
