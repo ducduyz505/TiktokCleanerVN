@@ -136,3 +136,76 @@ static void TTCScrollToNextVideoIfEnabled(void) {
         if (pageH <= 0) return;
 
         CGFloat nextY = feed.contentOffset.y + pageH;
+        CGFloat maxY = MAX(0, feed.contentSize.height - pageH);
+        if (nextY <= maxY + 5.0) {
+            [feed setContentOffset:CGPointMake(feed.contentOffset.x, nextY) animated:YES];
+        }
+    });
+}
+
+@interface TTCPlaybackObserver : NSObject
++ (instancetype)shared;
+- (void)startObserving;
+- (void)handleVideoEnded:(NSNotification *)note;
+@end
+
+@implementation TTCPlaybackObserver
+
++ (instancetype)shared {
+    static TTCPlaybackObserver *obs = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        obs = [[TTCPlaybackObserver alloc] init];
+        [obs startObserving];
+    });
+    return obs;
+}
+
+- (void)startObserving {
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleVideoEnded:)
+                                                 name:@"AVPlayerItemDidPlayToEndTimeNotification"
+                                               object:nil];
+}
+
+- (void)handleVideoEnded:(NSNotification *)note {
+    (void)note;
+    TTCScrollToNextVideoIfEnabled();
+}
+
+@end
+
+// ============================================================================
+// 4. DỌN DẸP TỆP RÁC (CACHES, TMP & GURD_CACHE)
+// ============================================================================
+static unsigned long long TTCRemovePathAndMeasure(NSString *path, NSFileManager *fm) {
+    if (path.length == 0 || ![fm fileExistsAtPath:path]) return 0;
+
+    unsigned long long total = 0;
+    BOOL isDir = NO;
+    [fm fileExistsAtPath:path isDirectory:&isDir];
+
+    if (!isDir) {
+        NSDictionary *attrs = [fm attributesOfItemAtPath:path error:nil];
+        total += [attrs fileSize];
+        return [fm removeItemAtPath:path error:nil] ? total : 0;
+    }
+
+    NSDirectoryEnumerator *enumerator = [fm enumeratorAtPath:path];
+    for (NSString *sub in enumerator) {
+        NSString *fullSub = [path stringByAppendingPathComponent:sub];
+        NSDictionary *attrs = [fm attributesOfItemAtPath:fullSub error:nil];
+        if (![attrs[NSFileType] isEqualToString:NSFileTypeDirectory]) {
+            total += [attrs fileSize];
+        }
+    }
+
+    NSArray<NSString *> *children = [fm contentsOfDirectoryAtPath:path error:nil];
+    for (NSString *child in children) {
+        [fm removeItemAtPath:[path stringByAppendingPathComponent:child] error:nil];
+    }
+    return total;
+}
+
+static NSString *TTCCleanJunkFiles(void) {
+    NSFileManager *fm = [NSFile
