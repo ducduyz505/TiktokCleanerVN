@@ -223,7 +223,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [_scrollView addSubview:_grabberView];
 
     _titleLabel = [[UILabel alloc] init];
-    _titleLabel.text = @"🧹 TikTokCleaner Phiên bản 2.50.505";
+    _titleLabel.text = @"🧹TikTokCleaner";
     _titleLabel.textColor = [UIColor whiteColor];
     _titleLabel.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
     _titleLabel.textAlignment = NSTextAlignmentCenter;
