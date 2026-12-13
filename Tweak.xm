@@ -181,13 +181,25 @@ static double TTCBytesToMB(unsigned long long bytes) {
 // 3. MÀN HÌNH CHÍNH TIKTOKCLEANER (DARK UI)
 // ============================================================================
 @interface TTCJunkCleanerViewController : UIViewController
+@property (nonatomic, strong) UIScrollView *scrollView;
+@property (nonatomic, strong) UIView *grabberView;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *subtitleLabel;
+@property (nonatomic, strong) UIButton *doneButton;
 @property (nonatomic, strong) TTCRingGaugeView *ringView;
+@property (nonatomic, strong) UIView *cardView;
+@property (nonatomic, strong) UILabel *cardHeaderLabel;
 @property (nonatomic, strong) UILabel *cacheSizeLabel;
 @property (nonatomic, strong) UILabel *tmpSizeLabel;
 @property (nonatomic, strong) UILabel *gurdSizeLabel;
+@property (nonatomic, strong) UIView *dividerView;
 @property (nonatomic, strong) UILabel *totalSummaryLabel;
 @property (nonatomic, strong) UIButton *cleanButton;
 @property (nonatomic, strong) CAGradientLayer *cleanBtnGradient;
+@property (nonatomic, strong) UILabel *hintUnderBtnLabel;
+@property (nonatomic, strong) UIView *tipBoxView;
+@property (nonatomic, strong) UILabel *tipLabel;
+@property (nonatomic, strong) UILabel *footerLabel;
 @end
 
 @implementation TTCJunkCleanerViewController
@@ -196,89 +208,84 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorWithRed:0.07 green:0.07 blue:0.09 alpha:1.0];
 
-    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:self.view.bounds];
-    scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    scroll.alwaysBounceVertical = YES;
-    [self.view addSubview:scroll];
+    _scrollView = [[UIScrollView alloc] initWithFrame:self.view.bounds];
+    _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _scrollView.alwaysBounceVertical = YES;
+    [self.view addSubview:_scrollView];
 
-    // Thanh kéo đầu sheet
-    UIView *grabber = [[UIView alloc] init];
-    grabber.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.22];
-    grabber.layer.cornerRadius = 2.5;
-    [scroll addSubview:grabber];
+    _grabberView = [[UIView alloc] init];
+    _grabberView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.22];
+    _grabberView.layer.cornerRadius = 2.5;
+    [_scrollView addSubview:_grabberView];
 
-    // Header
-    UILabel *titleLbl = [[UILabel alloc] init];
-    titleLbl.text = @"🧹 TikTokCleaner";
-    titleLbl.textColor = [UIColor whiteColor];
-    titleLbl.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
-    titleLbl.textAlignment = NSTextAlignmentCenter;
-    [scroll addSubview:titleLbl];
+    _titleLabel = [[UILabel alloc] init];
+    _titleLabel.text = @"🧹 TikTokCleaner";
+    _titleLabel.textColor = [UIColor whiteColor];
+    _titleLabel.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
+    _titleLabel.textAlignment = NSTextAlignmentCenter;
+    [_scrollView addSubview:_titleLabel];
 
-    UILabel *subtitleLbl = [[UILabel alloc] init];
-    subtitleLbl.text = @"Bộ công cụ dọn dẹp tệp rác & tối ưu bộ nhớ";
-    subtitleLbl.textColor = [UIColor colorWithWhite:0.65 alpha:1.0];
-    subtitleLbl.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    subtitleLbl.textAlignment = NSTextAlignmentCenter;
-    [scroll addSubview:subtitleLbl];
+    _subtitleLabel = [[UILabel alloc] init];
+    _subtitleLabel.text = @"Bộ công cụ dọn dẹp tệp rác & tối ưu bộ nhớ";
+    _subtitleLabel.textColor = [UIColor colorWithWhite:0.65 alpha:1.0];
+    _subtitleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    _subtitleLabel.textAlignment = NSTextAlignmentCenter;
+    [_scrollView addSubview:_subtitleLabel];
 
-    UIButton *doneBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    [doneBtn setTitle:@"Xong" forState:UIControlStateNormal];
-    [doneBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    doneBtn.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    doneBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
-    doneBtn.layer.cornerRadius = 17.0;
-    [doneBtn addTarget:self action:@selector(closeVC) forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:doneBtn];
+    _doneButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_doneButton setTitle:@"Xong" forState:UIControlStateNormal];
+    [_doneButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    _doneButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _doneButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+    _doneButton.layer.cornerRadius = 17.0;
+    [_doneButton addTarget:self action:@selector(closeVC) forControlEvents:UIControlEventTouchUpInside];
+    [_scrollView addSubview:_doneButton];
 
-    // Ring Gauge
     _ringView = [[TTCRingGaugeView alloc] init];
-    [scroll addSubview:_ringView];
+    [_scrollView addSubview:_ringView];
 
-    // Card chi tiết bộ nhớ tạm
-    UIView *cardView = [[UIView alloc] init];
-    cardView.backgroundColor = [UIColor colorWithRed:0.12 green:0.12 blue:0.15 alpha:0.96];
-    cardView.layer.cornerRadius = 18.0;
-    cardView.layer.borderWidth = 1.0;
-    cardView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.08].CGColor;
-    [scroll addSubview:cardView];
+    _cardView = [[UIView alloc] init];
+    _cardView.backgroundColor = [UIColor colorWithRed:0.12 green:0.12 blue:0.15 alpha:0.96];
+    _cardView.layer.cornerRadius = 18.0;
+    _cardView.layer.borderWidth = 1.0;
+    _cardView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.08].CGColor;
+    [_scrollView addSubview:_cardView];
 
-    UILabel *cardHeader = [[UILabel alloc] init];
-    cardHeader.text = @"CHI TIẾT BỘ NHỚ TẠM";
-    cardHeader.textColor = [UIColor colorWithWhite:0.55 alpha:1.0];
-    cardHeader.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
-    [cardView addSubview:cardHeader];
+    _cardHeaderLabel = [[UILabel alloc] init];
+    _cardHeaderLabel.text = @"CHI TIẾT BỘ NHỚ TẠM";
+    _cardHeaderLabel.textColor = [UIColor colorWithWhite:0.55 alpha:1.0];
+    _cardHeaderLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+    [_cardView addSubview:_cardHeaderLabel];
 
-    _cacheSizeLabel = [self makeRowInCard:cardView
-                                   yOffset:34
-                                      icon:@"📁"
-                                     title:@"Bộ nhớ đệm (Caches)"
-                                  subtitle:@"Library/Caches, video cache"];
+    _cacheSizeLabel = [self makeRowInCard:_cardView
+                                    yOffset:34
+                                       icon:@"📁"
+                                      title:@"Bộ nhớ đệm (Caches)"
+                                   subtitle:@"Library/Caches, video cache"];
 
-    _tmpSizeLabel = [self makeRowInCard:cardView
-                                 yOffset:92
-                                    icon:@"🕒"
-                                   title:@"Tệp tạm thời (tmp)"
-                                subtitle:@"Các tệp cache phiên bản"];
+    _tmpSizeLabel = [self makeRowInCard:_cardView
+                                  yOffset:92
+                                     icon:@"🕒"
+                                    title:@"Tệp tạm thời (tmp)"
+                                 subtitle:@"Các tệp cache phiên bản"];
 
-    _gurdSizeLabel = [self makeRowInCard:cardView
-                                  yOffset:150
-                                     icon:@"🗂️"
-                                    title:@"Gurd Cache (gurd_cache)"
-                                 subtitle:@"Library/Application Support/gurd_cache"];
+    _gurdSizeLabel = [self makeRowInCard:_cardView
+                                   yOffset:150
+                                      icon:@"🗂️"
+                                     title:@"Gurd Cache (gurd_cache)"
+                                  subtitle:@"Library/Application Support/gurd_cache"];
 
-    UIView *divider = [[UIView alloc] init];
-    divider.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
-    [cardView addSubview:divider];
+    _dividerView = [[UIView alloc] init];
+    _dividerView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
+    [_cardView addSubview:_dividerView];
 
     _totalSummaryLabel = [[UILabel alloc] init];
     _totalSummaryLabel.text = @"Tổng cộng có thể giải phóng: ~0.0 MB";
     _totalSummaryLabel.textColor = [UIColor colorWithWhite:0.62 alpha:1.0];
     _totalSummaryLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     _totalSummaryLabel.textAlignment = NSTextAlignmentCenter;
-    [cardView addSubview:_totalSummaryLabel];
+    [_cardView addSubview:_totalSummaryLabel];
 
-    // Nút DỌN DẸP NGAY
     _cleanButton = [UIButton buttonWithType:UIButtonTypeCustom];
     [_cleanButton setTitle:@"🧹  DỌN DẸP NGAY" forState:UIControlStateNormal];
     [_cleanButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
@@ -295,50 +302,35 @@ static double TTCBytesToMB(unsigned long long bytes) {
     ];
     [_cleanButton.layer insertSublayer:_cleanBtnGradient atIndex:0];
     [_cleanButton addTarget:self action:@selector(runCleanNow) forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:_cleanButton];
+    [_scrollView addSubview:_cleanButton];
 
-    UILabel *hintUnderBtn = [[UILabel alloc] init];
-    hintUnderBtn.text = @"Giải phóng dung lượng để TikTok mượt mà hơn";
-    hintUnderBtn.textColor = [UIColor colorWithWhite:0.58 alpha:1.0];
-    hintUnderBtn.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
-    hintUnderBtn.textAlignment = NSTextAlignmentCenter;
-    [scroll addSubview:hintUnderBtn];
+    _hintUnderBtnLabel = [[UILabel alloc] init];
+    _hintUnderBtnLabel.text = @"Giải phóng dung lượng để TikTok mượt mà hơn";
+    _hintUnderBtnLabel.textColor = [UIColor colorWithWhite:0.58 alpha:1.0];
+    _hintUnderBtnLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
+    _hintUnderBtnLabel.textAlignment = NSTextAlignmentCenter;
+    [_scrollView addSubview:_hintUnderBtnLabel];
 
-    // Tip box dưới cùng
-    UIView *tipBox = [[UIView alloc] init];
-    tipBox.backgroundColor = [UIColor colorWithRed:0.13 green:0.13 blue:0.17 alpha:0.95];
-    tipBox.layer.cornerRadius = 14.0;
-    tipBox.layer.borderWidth = 1.0;
-    tipBox.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.07].CGColor;
-    [scroll addSubview:tipBox];
+    _tipBoxView = [[UIView alloc] init];
+    _tipBoxView.backgroundColor = [UIColor colorWithRed:0.13 green:0.13 blue:0.17 alpha:0.95];
+    _tipBoxView.layer.cornerRadius = 14.0;
+    _tipBoxView.layer.borderWidth = 1.0;
+    _tipBoxView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.07].CGColor;
+    [_scrollView addSubview:_tipBoxView];
 
-    UILabel *tipLabel = [[UILabel alloc] init];
-    tipLabel.text = @"💡 Mẹo mở nhanh: Gõ đúp 2 ngón tay vào màn hình bất kỳ để mở lại bảng này.";
-    tipLabel.textColor = [UIColor colorWithWhite:0.75 alpha:1.0];
-    tipLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    tipLabel.numberOfLines = 2;
-    [tipBox addSubview:tipLabel];
+    _tipLabel = [[UILabel alloc] init];
+    _tipLabel.text = @"💡 Mẹo mở nhanh: Gõ đúp 2 ngón tay vào màn hình bất kỳ để mở lại bảng này.";
+    _tipLabel.textColor = [UIColor colorWithWhite:0.75 alpha:1.0];
+    _tipLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    _tipLabel.numberOfLines = 2;
+    [_tipBoxView addSubview:_tipLabel];
 
-    UILabel *footerLbl = [[UILabel alloc] init];
-    footerLbl.text = @"TikTokCleaner • Rootless";
-    footerLbl.textColor = [UIColor colorWithWhite:0.42 alpha:1.0];
-    footerLbl.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
-    footerLbl.textAlignment = NSTextAlignmentCenter;
-    [scroll addSubview:footerLbl];
-
-    // Lưu tham chiếu để layout
-    objc_setAssociatedObject(self, "grabber", grabber, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "titleLbl", titleLbl, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "subtitleLbl", subtitleLbl, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "doneBtn", doneBtn, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "cardView", cardView, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "cardHeader", cardHeader, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "divider", divider, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "hintUnderBtn", hintUnderBtn, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "tipBox", tipBox, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "tipLabel", tipLabel, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "footerLbl", footerLbl, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, "scroll", scroll, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    _footerLabel = [[UILabel alloc] init];
+    _footerLabel.text = @" Dev by Đức Duyy👑 • TikTokCleaner • ✅";
+    _footerLabel.textColor = [UIColor colorWithWhite:0.44 alpha:1.0];
+    _footerLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    _footerLabel.textAlignment = NSTextAlignmentCenter;
+    [_scrollView addSubview:_footerLabel];
 
     [self refreshSizesWithCleanedFlag:NO];
 }
@@ -379,36 +371,23 @@ static double TTCBytesToMB(unsigned long long bytes) {
     CGFloat margin = 16.0;
     CGFloat contentW = w - margin * 2.0;
 
-    UIScrollView *scroll = objc_getAssociatedObject(self, "scroll");
-    UIView *grabber = objc_getAssociatedObject(self, "grabber");
-    UILabel *titleLbl = objc_getAssociatedObject(self, "titleLbl");
-    UILabel *subtitleLbl = objc_getAssociatedObject(self, "subtitleLbl");
-    UIButton *doneBtn = objc_getAssociatedObject(self, "doneBtn");
-    UIView *cardView = objc_getAssociatedObject(self, "cardView");
-    UILabel *cardHeader = objc_getAssociatedObject(self, "cardHeader");
-    UIView *divider = objc_getAssociatedObject(self, "divider");
-    UILabel *hintUnderBtn = objc_getAssociatedObject(self, "hintUnderBtn");
-    UIView *tipBox = objc_getAssociatedObject(self, "tipBox");
-    UILabel *tipLabel = objc_getAssociatedObject(self, "tipLabel");
-    UILabel *footerLbl = objc_getAssociatedObject(self, "footerLbl");
-
-    grabber.frame = CGRectMake((w - 36.0) * 0.5, 8.0, 36.0, 5.0);
-    titleLbl.frame = CGRectMake(70.0, 20.0, w - 140.0, 26.0);
-    subtitleLbl.frame = CGRectMake(20.0, 46.0, w - 40.0, 18.0);
-    doneBtn.frame = CGRectMake(w - margin - 68.0, 22.0, 68.0, 34.0);
+    _grabberView.frame = CGRectMake((w - 36.0) * 0.5, 8.0, 36.0, 5.0);
+    _titleLabel.frame = CGRectMake(70.0, 20.0, w - 140.0, 26.0);
+    _subtitleLabel.frame = CGRectMake(20.0, 46.0, w - 40.0, 18.0);
+    _doneButton.frame = CGRectMake(w - margin - 68.0, 22.0, 68.0, 34.0);
 
     CGFloat ringSize = 210.0;
     _ringView.frame = CGRectMake((w - ringSize) * 0.5, 74.0, ringSize, ringSize);
 
     CGFloat cardTop = CGRectGetMaxY(_ringView.frame) + 12.0;
     CGFloat cardH = 236.0;
-    cardView.frame = CGRectMake(margin, cardTop, contentW, cardH);
-    cardHeader.frame = CGRectMake(14.0, 12.0, contentW - 28.0, 16.0);
-    divider.frame = CGRectMake(14.0, cardH - 36.0, contentW - 28.0, 1.0);
+    _cardView.frame = CGRectMake(margin, cardTop, contentW, cardH);
+    _cardHeaderLabel.frame = CGRectMake(14.0, 12.0, contentW - 28.0, 16.0);
+    _dividerView.frame = CGRectMake(14.0, cardH - 36.0, contentW - 28.0, 1.0);
     _totalSummaryLabel.frame = CGRectMake(14.0, cardH - 30.0, contentW - 28.0, 22.0);
 
-    for (UIView *sub in cardView.subviews) {
-        if ([sub isKindOfClass:[UILabel class]] && sub != cardHeader && sub != _totalSummaryLabel) {
+    for (UIView *sub in _cardView.subviews) {
+        if ([sub isKindOfClass:[UILabel class]] && sub != _cardHeaderLabel && sub != _totalSummaryLabel) {
             UILabel *l = (UILabel *)sub;
             if (l.textAlignment == NSTextAlignmentRight) {
                 l.frame = CGRectMake(contentW - 114.0, CGRectGetMinY(l.frame), 100.0, 22.0);
@@ -416,19 +395,19 @@ static double TTCBytesToMB(unsigned long long bytes) {
         }
     }
 
-    CGFloat btnTop = CGRectGetMaxY(cardView.frame) + 16.0;
+    CGFloat btnTop = CGRectGetMaxY(_cardView.frame) + 16.0;
     _cleanButton.frame = CGRectMake(margin, btnTop, contentW, 48.0);
     _cleanBtnGradient.frame = _cleanButton.bounds;
 
-    hintUnderBtn.frame = CGRectMake(margin, CGRectGetMaxY(_cleanButton.frame) + 8.0, contentW, 16.0);
+    _hintUnderBtnLabel.frame = CGRectMake(margin, CGRectGetMaxY(_cleanButton.frame) + 8.0, contentW, 16.0);
 
-    CGFloat tipTop = CGRectGetMaxY(hintUnderBtn.frame) + 14.0;
-    tipBox.frame = CGRectMake(margin, tipTop, contentW, 50.0);
-    tipLabel.frame = CGRectMake(12.0, 6.0, contentW - 24.0, 38.0);
+    CGFloat tipTop = CGRectGetMaxY(_hintUnderBtnLabel.frame) + 14.0;
+    _tipBoxView.frame = CGRectMake(margin, tipTop, contentW, 50.0);
+    _tipLabel.frame = CGRectMake(12.0, 6.0, contentW - 24.0, 38.0);
 
-    footerLbl.frame = CGRectMake(margin, CGRectGetMaxY(tipBox.frame) + 12.0, contentW, 16.0);
+    _footerLabel.frame = CGRectMake(margin, CGRectGetMaxY(_tipBoxView.frame) + 12.0, contentW, 16.0);
 
-    scroll.contentSize = CGSizeMake(w, CGRectGetMaxY(footerLbl.frame) + 24.0);
+    _scrollView.contentSize = CGSizeMake(w, CGRectGetMaxY(_footerLabel.frame) + 24.0);
 }
 
 - (void)refreshSizesWithCleanedFlag:(BOOL)cleaned {
