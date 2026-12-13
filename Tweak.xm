@@ -59,7 +59,7 @@ static void TTCSetBool(NSString *key, BOOL value) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @"Khởi động lại TikTok nếu thay đổi chưa áp dụng ngay.\nDự phòng: Chạm giữ 3 ngón tay vào màn hình bất kỳ.";
+    return @"Khởi động lại TikTok nếu thay đổi chưa áp dụng ngay.\nMẹo mở nhanh: Chạm giữ 3 ngón tay vào màn hình bất kỳ.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -89,13 +89,12 @@ static void TTCSetBool(NSString *key, BOOL value) {
 @end
 
 // ============================================================================
-// 3. BỘ MỞ MENU & NHẬN DIỆN MÀN HÌNH CÀI ĐẶT TIKTOK
+// 3. BỘ MỞ MENU & CỬ CHỈ 3 NGÓN TAY
 // ============================================================================
 @interface TTCBridge : NSObject
 + (instancetype)shared;
 - (void)openMenu;
 - (void)attachThreeFingerGesture:(UIWindow *)window;
-- (BOOL)isSettingsController:(id)obj;
 @end
 
 @implementation TTCBridge
@@ -128,22 +127,6 @@ static void TTCSetBool(NSString *key, BOOL value) {
     }
 }
 
-- (BOOL)isSettingsController:(id)obj {
-    if (!obj) return NO;
-    NSString *clsName = NSStringFromClass([obj class]);
-    // Khớp các tên class màn hình Cài đặt của TikTok / Aweme qua các bản
-    if ([clsName containsString:@"Setting"] && [clsName containsString:@"Controller"]) {
-        return YES;
-    }
-    if ([obj isKindOfClass:[UIViewController class]]) {
-        NSString *title = ((UIViewController *)obj).title ?: @"";
-        if ([title containsString:@"Cài đặt"] || [title containsString:@"Settings"]) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
 - (void)openMenu {
     UIWindow *win = nil;
     for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
@@ -152,6 +135,9 @@ static void TTCSetBool(NSString *key, BOOL value) {
                 if (w.isKeyWindow) { win = w; break; }
             }
         }
+    }
+    if (!win && [UIApplication sharedApplication].windows.count > 0) {
+        win = [UIApplication sharedApplication].windows.firstObject;
     }
     if (!win || !win.rootViewController) return;
 
@@ -172,34 +158,8 @@ static void TTCSetBool(NSString *key, BOOL value) {
 @end
 
 // ============================================================================
-// 4. LOGOS HOOKS: GẮN DÒNG "TIKTOKCLEANER" TRONG CÀI ĐẶT TIKTOK
+// 4. LOGOS HOOKS: CỬ CHỈ 3 NGÓN TAY & CHÈN MỤC CÀI ĐẶT TIKTOK
 // ============================================================================
-static const void *kTTCInjectedFlagKey = &kTTCInjectedFlagKey;
-
-static BOOL TTCShouldInjectTableView(UITableView *tableView) {
-    if (!tableView || ![tableView.dataSource isKindOfClass:[NSObject class]]) return NO;
-    if ([objc_getAssociatedObject(tableView, kTTCInjectedFlagKey) boolValue]) return YES;
-
-    id ds = tableView.dataSource;
-    if ([[TTCBridge shared] isSettingsController:ds]) {
-        objc_setAssociatedObject(tableView, kTTCInjectedFlagKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        return YES;
-    }
-
-    // Kiểm tra responder chain của tableView xem có nằm trong màn hình Cài đặt không
-    UIResponder *resp = tableView.nextResponder;
-    int depth = 0;
-    while (resp && depth < 8) {
-        if ([[TTCBridge shared] isSettingsController:resp]) {
-            objc_setAssociatedObject(tableView, kTTCInjectedFlagKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            return YES;
-        }
-        resp = resp.nextResponder;
-        depth++;
-    }
-    return NO;
-}
-
 %hook UIWindow
 - (void)makeKeyAndVisible {
     %orig;
@@ -207,36 +167,18 @@ static BOOL TTCShouldInjectTableView(UITableView *tableView) {
 }
 %end
 
-%hook UITableView
-
-- (NSInteger)numberOfSections {
-    NSInteger origCount = %orig;
-    return TTCShouldInjectTableView(self) ? (origCount + 1) : origCount;
-}
-
-- (NSInteger)numberOfRowsInSection:(NSInteger)section {
-    if (!TTCShouldInjectTableView(self)) return %orig;
-    if (section == 0) return 1;
-    return %orig(section - 1);
-}
-
-@end
-
-%hook UITableViewController
+%hook AWESettingBaseViewController
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    NSInteger origCount = %orig;
-    return TTCShouldInjectTableView(tableView) ? (origCount + 1) : origCount;
+    return %orig + 1;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (!TTCShouldInjectTableView(tableView)) return %orig;
     if (section == 0) return 1;
     return %orig(tableView, section - 1);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (!TTCShouldInjectTableView(tableView)) return %orig;
     if (indexPath.section == 0) {
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"TTCSettingRow"];
         if (!cell) {
@@ -244,7 +186,7 @@ static BOOL TTCShouldInjectTableView(UITableView *tableView) {
         }
         cell.textLabel.text = @"TikTokCleaner";
         cell.textLabel.font = [UIFont boldSystemFontOfSize:16];
-        cell.detailTextLabel.text = @"Cài đặt Tweak";
+        cell.detailTextLabel.text = @"Mở cài đặt";
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
@@ -253,10 +195,6 @@ static BOOL TTCShouldInjectTableView(UITableView *tableView) {
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (!TTCShouldInjectTableView(tableView)) {
-        %orig;
-        return;
-    }
     if (indexPath.section == 0) {
         [tableView deselectRowAtIndexPath:indexPath animated:YES];
         [[TTCBridge shared] openMenu];
@@ -284,3 +222,33 @@ static BOOL TTCShouldInjectTableView(UITableView *tableView) {
 }
 
 %end
+
+// ============================================================================
+// 6. XÁC NHẬN DYLIB ĐÃ NẠP VÀO TIẾN TRÌNH TIKTOK
+// ============================================================================
+%ctor {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIWindow *win = nil;
+        for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
+                for (UIWindow *w in scene.windows) {
+                    if (w.isKeyWindow) { win = w; break; }
+                }
+            }
+        }
+        if (!win && [UIApplication sharedApplication].windows.count > 0) {
+            win = [UIApplication sharedApplication].windows.firstObject;
+        }
+        UIViewController *top = win.rootViewController;
+        while (top.presentedViewController) {
+            top = top.presentedViewController;
+        }
+        if (top) {
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"TikTokCleaner"
+                                                                         message:@"Dylib đã nạp thành công vào TikTok!"
+                                                                  preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [top presentViewController:alert animated:YES completion:nil];
+        }
+    });
+}
