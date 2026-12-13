@@ -29,18 +29,18 @@ jobs:
           tar -xaf toolchain.tar.lzma -C /root/theos/toolchain/linux/iphone --strip-components=1
           rm -f toolchain.tar.lzma
           
-          # Tải iOS SDK
+          # Tải iOS SDK (Dùng iPhoneOS14.5.sdk để khớp hoàn toàn với Clang 10, tránh xung đột C++ module)
           mkdir -p /root/theos/sdks
           curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
           unzip -q sdks.zip
-          mv sdks-master/*.sdk /root/theos/sdks/
+          mv sdks-master/iPhoneOS14.5.sdk /root/theos/sdks/
           rm -rf sdks.zip sdks-master
 
       - name: Build Tweak
         env:
           THEOS: /root/theos
         run: |
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64 TARGET=iphone:clang:14.5:14.0 ADDITIONAL_OBJCFLAGS="-fno-modules"
           mkdir -p output
           find .theos -name "*.dylib" -exec cp {} output/ \;
 
