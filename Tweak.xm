@@ -15,7 +15,7 @@ static NSString * const kTTVNStreakKey       = @"TTVN_StreakProtect";
 static NSString * const kTTVNGhostKey        = @"TTVN_GhostMode";
 static NSString * const kTTVNFontModeKey     = @"TTVN_FontMode";
 
-static NSInteger const kTTVNSettingsBannerTag = 992201;
+static const void *kTTVNInjectedTableKey = &kTTVNInjectedTableKey;
 
 static BOOL ttvnBoolPref(NSString *key, BOOL defaultValue) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -592,13 +592,17 @@ static void ttvnDownloadMedia(BOOL audioOnly) {
 @end
 
 static BOOL ttvnIsSettingsTable(UITableView *tv) {
+    if (!tv || tv.bounds.size.width < 140) return NO;
     UIResponder *r = tv;
     while (r) {
         if ([r isKindOfClass:[UIViewController class]]) {
-            NSString *cls = NSStringFromClass([r class]);
+            UIViewController *vc = (UIViewController *)r;
+            NSString *cls = NSStringFromClass([vc class]);
+            NSString *title = vc.title ?: vc.navigationItem.title ?: @"";
             if ([cls containsString:@"Setting"] ||
-                [cls containsString:@"Profile"] ||
-                [cls containsString:@"Account"]) {
+                [cls containsString:@"Privacy"] ||
+                [title containsString:@"Cài đặt"] ||
+                [title containsString:@"quyền riêng tư"]) {
                 return YES;
             }
         }
@@ -607,33 +611,89 @@ static BOOL ttvnIsSettingsTable(UITableView *tv) {
     return NO;
 }
 
-%hook UITableView
-- (void)layoutSubviews {
-    %orig;
-    if (!ttvnBoolPref(kTTVNEnabledKey, YES)) return;
-    if (self.bounds.size.width < 140) return;
-    if (!ttvnIsSettingsTable(self)) return;
-    if ([self viewWithTag:kTTVNSettingsBannerTag]) return;
-
-    UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 62)];
-    wrap.tag = kTTVNSettingsBannerTag;
-    wrap.backgroundColor = [UIColor clearColor];
-
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-    btn.frame = CGRectMake(16, 8, self.bounds.size.width - 32, 44);
-    btn.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    btn.backgroundColor = [UIColor colorWithRed:0.11f green:0.11f blue:0.15f alpha:0.96f];
-    btn.layer.cornerRadius = 12.0f;
-    btn.layer.borderWidth = 1.0f;
-    btn.layer.borderColor = [UIColor colorWithRed:0.25f green:0.82f blue:1.0f alpha:0.45f].CGColor;
-    btn.tintColor = [UIColor colorWithRed:0.25f green:0.82f blue:1.0f alpha:1.0f];
-    btn.titleLabel.font = [UIFont boldSystemFontOfSize:14];
-    [btn setTitle:@"⚡ TikTok VN • Bảng Điều Khiển" forState:UIControlStateNormal];
-    [btn addTarget:[TTVNBridge class] action:@selector(openControlPanel) forControlEvents:UIControlEventTouchUpInside];
-
-    [wrap addSubview:btn];
-    self.tableHeaderView = wrap;
+static BOOL ttvnShouldInjectIntoTable(UITableView *tv) {
+    if (!ttvnBoolPref(kTTVNEnabledKey, YES)) return NO;
+    if (!ttvnIsSettingsTable(tv)) return NO;
+    id mark = objc_getAssociatedObject(tv, kTTVNInjectedTableKey);
+    return mark ? [mark boolValue] : NO;
 }
+
+static void ttvnMarkTableIfNeeded(UITableView *tv, NSInteger origSections) {
+    if (!ttvnBoolPref(kTTVNEnabledKey, YES) || origSections <= 0 || !ttvnIsSettingsTable(tv)) {
+        objc_setAssociatedObject(tv, kTTVNInjectedTableKey, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    objc_setAssociatedObject(tv, kTTVNInjectedTableKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static UITableViewCell *ttvnMenuRowCell(UITableView *tableView) {
+    static NSString *cellId = @"TTVNTopMenuRowCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:cellId];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    }
+    cell.textLabel.text = @"⚡ TikTok VN";
+    cell.detailTextLabel.text = @"Bảng điều khiển";
+    cell.detailTextLabel.textColor = [UIColor colorWithRed:0.25f green:0.82f blue:1.0f alpha:1.0f];
+    return cell;
+}
+
+%hook UITableView
+
+- (NSInteger)numberOfSections {
+    NSInteger orig = %orig;
+    ttvnMarkTableIfNeeded(self, orig);
+    if (ttvnShouldInjectIntoTable(self)) {
+        return orig + 1;
+    }
+    return orig;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (ttvnShouldInjectIntoTable(tableView)) {
+        if (section == 0) {
+            return 1;
+        }
+        id<UITableViewDataSource> ds = tableView.dataSource;
+        if ([ds respondsToSelector:@selector(tableView:numberOfRowsInSection:)]) {
+            return [ds tableView:tableView numberOfRowsInSection:section - 1];
+        }
+    }
+    return %orig;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (ttvnShouldInjectIntoTable(tableView)) {
+        if (indexPath.section == 0) {
+            return ttvnMenuRowCell(tableView);
+        }
+        id<UITableViewDataSource> ds = tableView.dataSource;
+        if ([ds respondsToSelector:@selector(tableView:cellForRowAtIndexPath:)]) {
+            NSIndexPath *shifted = [NSIndexPath indexPathForRow:indexPath.row inSection:indexPath.section - 1];
+            return [ds tableView:tableView cellForRowAtIndexPath:shifted];
+        }
+    }
+    return %orig;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (ttvnShouldInjectIntoTable(tableView)) {
+        if (indexPath.section == 0) {
+            [tableView deselectRowAtIndexPath:indexPath animated:YES];
+            [TTVNBridge openControlPanel];
+            return;
+        }
+        id<UITableViewDelegate> del = tableView.delegate;
+        if ([del respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) {
+            NSIndexPath *shifted = [NSIndexPath indexPathForRow:indexPath.row inSection:indexPath.section - 1];
+            [del tableView:tableView didSelectRowAtIndexPath:shifted];
+            return;
+        }
+    }
+    %orig;
+}
+
 %end
 
 %hook UIView
