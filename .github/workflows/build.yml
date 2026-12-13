@@ -8,39 +8,37 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container: ubuntu:22.04
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install Dependencies & Fix Legacy Libraries
+      - name: Install Dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y fakeroot git perl unzip curl xz-utils libncurses6
-          sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-          LIBXML_PATH=$(find /usr/lib/x86_64-linux-gnu -name "libxml2.so.*" | head -n 1)
-          sudo ln -sf "$LIBXML_PATH" /usr/lib/x86_64-linux-gnu/libxml2.so.2
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y fakeroot git perl unzip curl xz-utils libtinfo5 libxml2 ca-certificates
 
       - name: Setup Theos, Toolchain & iOS SDK
         run: |
-          git clone --recursive https://github.com/theos/theos.git ~/theos
+          git clone --recursive https://github.com/theos/theos.git /root/theos
           
           # Tải iOS Toolchain cho Linux
-          mkdir -p ~/theos/toolchain/linux/iphone
+          mkdir -p /root/theos/toolchain/linux/iphone
           curl -L https://github.com/sbingner/llvm-project/releases/latest/download/linux-ios-arm64e-clang-toolchain.tar.lzma -o toolchain.tar.lzma
-          tar -xaf toolchain.tar.lzma -C ~/theos/toolchain/linux/iphone --strip-components=1
+          tar -xaf toolchain.tar.lzma -C /root/theos/toolchain/linux/iphone --strip-components=1
           rm -f toolchain.tar.lzma
           
           # Tải iOS SDK
-          mkdir -p ~/theos/sdks
+          mkdir -p /root/theos/sdks
           curl -L https://github.com/theos/sdks/archive/refs/heads/master.zip -o sdks.zip
           unzip -q sdks.zip
-          mv sdks-master/*.sdk ~/theos/sdks/
+          mv sdks-master/*.sdk /root/theos/sdks/
           rm -rf sdks.zip sdks-master
 
       - name: Build Tweak
         env:
-          THEOS: /home/runner/theos
+          THEOS: /root/theos
         run: |
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64
           mkdir -p output
