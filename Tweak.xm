@@ -135,4 +135,4 @@ static void TTCScrollToNextVideoIfEnabled(void) {
         CGFloat pageH = CGRectGetHeight(feed.bounds);
         if (pageH <= 0) return;
 
-        CGFloat nextY = feed.contentOffset.
+        CGFloat nextY = feed.contentOffset.y + pageH;
