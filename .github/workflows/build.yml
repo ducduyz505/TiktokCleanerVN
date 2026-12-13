@@ -40,7 +40,7 @@ jobs:
         env:
           THEOS: /root/theos
         run: |
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64 TARGET=iphone:clang:14.5:14.0 ADDITIONAL_OBJCFLAGS="-fno-modules"
+          make FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64 TARGET=iphone:clang:14.5:14.0 ADDITIONAL_OBJCFLAGS="-fno-modules"
           mkdir -p output
           find .theos -name "*.dylib" -exec cp {} output/ \;
 
