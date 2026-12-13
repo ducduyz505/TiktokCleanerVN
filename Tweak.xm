@@ -322,7 +322,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [_scrollView addSubview:_tipBoxView];
 
     _tipLabel = [[UILabel alloc] init];
-    _tipLabel.text = @"💡 Mẹo mở nhanh: Nhấn giữ biểu tượng kính lúp 🔍 để mở lại bảng này.";
+    _tipLabel.text = @"💡 Mẹo mở nhanh: Chạm nút nổi 🧹 (hoặc nhấn giữ kính lúp 🔍) để mở bảng dọn rác.";
     _tipLabel.textColor = [UIColor colorWithWhite:0.75 alpha:1.0];
     _tipLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     _tipLabel.numberOfLines = 2;
@@ -463,7 +463,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
 @end
 
 // ============================================================================
-// 4. MỞ BẢNG BẰNG NHẤN GIỮ KÍNH LÚP
+// 4. NÚT NỔI TRỰC TIẾP & NHẤN GIỮ KÍNH LÚP
 // ============================================================================
 static UIViewController *TTCFindTopVC(void) {
     UIWindow *win = nil;
@@ -494,9 +494,10 @@ static UIViewController *TTCFindTopVC(void) {
 }
 
 @interface TTCJunkOpener : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, strong) UIButton *floatingBtn;
 + (instancetype)shared;
 - (void)presentJunkMenu;
-- (void)bindGestureToWindow:(UIWindow *)win;
+- (void)ensureFloatingButtonOnWindow:(UIWindow *)win;
 - (void)bindLongPressToSearchViewsInView:(UIView *)root depth:(int)depth;
 - (void)bindAllWindows;
 @end
@@ -566,32 +567,65 @@ static UIViewController *TTCFindTopVC(void) {
     }
 }
 
-- (void)bindGestureToWindow:(UIWindow *)win {
-    if (!win) return;
+- (void)ensureFloatingButtonOnWindow:(UIWindow *)win {
+    if (!win || CGRectGetWidth(win.bounds) < 200) return;
+
+    if (!self.floatingBtn) {
+        UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+        btn.frame = CGRectMake(CGRectGetWidth(win.bounds) - 56.0, 140.0, 42.0, 42.0);
+        btn.backgroundColor = [UIColor colorWithRed:0.10 green:0.10 blue:0.14 alpha:0.88];
+        btn.layer.cornerRadius = 21.0;
+        btn.layer.borderWidth = 1.2;
+        btn.layer.borderColor = [UIColor colorWithRed:0.12 green:0.86 blue:0.96 alpha:0.75].CGColor;
+        [btn setTitle:@"🧹" forState:UIControlStateNormal];
+        btn.titleLabel.font = [UIFont systemFontOfSize:20];
+        [btn addTarget:self action:@selector(presentJunkMenu) forControlEvents:UIControlEventTouchUpInside];
+
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
+        [btn addGestureRecognizer:pan];
+        self.floatingBtn = btn;
+    }
+
+    if (self.floatingBtn.superview != win) {
+        [win addSubview:self.floatingBtn];
+    }
+    [win bringSubviewToFront:self.floatingBtn];
     [self bindLongPressToSearchViewsInView:win depth:0];
 }
 
+- (void)handlePan:(UIPanGestureRecognizer *)pan {
+    UIView *v = pan.view;
+    UIView *sup = v.superview;
+    if (!v || !sup) return;
+    CGPoint t = [pan translationInView:sup];
+    v.center = CGPointMake(v.center.x + t.x, v.center.y + t.y);
+    [pan setTranslation:CGPointZero inView:sup];
+}
+
 - (void)bindAllWindows {
+    UIWindow *targetWin = nil;
     for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if ([scene isKindOfClass:[UIWindowScene class]]) {
+        if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
             for (UIWindow *w in scene.windows) {
-                [self bindGestureToWindow:w];
+                if (w.isKeyWindow) { targetWin = w; break; }
             }
+            if (!targetWin && scene.windows.count > 0) targetWin = scene.windows.firstObject;
         }
     }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    for (UIWindow *w in [UIApplication sharedApplication].windows) {
-        [self bindGestureToWindow:w];
-    }
+    if (!targetWin) targetWin = [UIApplication sharedApplication].windows.firstObject;
 #pragma clang diagnostic pop
+
+    if (targetWin) {
+        [self ensureFloatingButtonOnWindow:targetWin];
+    }
 }
 
 - (void)onLongPress:(UILongPressGestureRecognizer *)lp {
     if (lp.state == UIGestureRecognizerStateBegan) {
         lp.enabled = NO;
         lp.enabled = YES;
-        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
         [self presentJunkMenu];
     }
 }
@@ -600,6 +634,7 @@ static UIViewController *TTCFindTopVC(void) {
     UIViewController *top = TTCFindTopVC();
     if (!top || [top isKindOfClass:[TTCJunkCleanerViewController class]]) return;
 
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
     TTCJunkCleanerViewController *vc = [[TTCJunkCleanerViewController alloc] init];
     vc.modalPresentationStyle = UIModalPresentationPageSheet;
     [top presentViewController:vc animated:YES completion:nil];
@@ -607,60 +642,17 @@ static UIViewController *TTCFindTopVC(void) {
 
 @end
 
-%hook UIViewController
-
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self.view.window) {
-            [[TTCJunkOpener shared] bindLongPressToSearchViewsInView:self.view.window depth:0];
-        }
-    });
-}
-
-%end
-
 %hook UIWindow
-
-- (instancetype)initWithFrame:(CGRect)frame {
-    self = %orig;
-    if (self) {
-        [[TTCJunkOpener shared] bindGestureToWindow:self];
-    }
-    return self;
-}
-
-- (instancetype)initWithWindowScene:(UIWindowScene *)windowScene {
-    self = %orig;
-    if (self) {
-        [[TTCJunkOpener shared] bindGestureToWindow:self];
-    }
-    return self;
-}
 
 - (void)makeKeyAndVisible {
     %orig;
-    [[TTCJunkOpener shared] bindGestureToWindow:self];
+    [[TTCJunkOpener shared] ensureFloatingButtonOnWindow:self];
 }
 
 - (void)layoutSubviews {
     %orig;
-    [[TTCJunkOpener shared] bindLongPressToSearchViewsInView:self depth:0];
-}
-
-%end
-
-%hook UIApplication
-
-- (void)sendEvent:(UIEvent *)event {
-    %orig;
-    if (event.type == UIEventTypeTouches) {
-        static NSTimeInterval lastScan = 0;
-        NSTimeInterval now = CACurrentMediaTime();
-        if (now - lastScan > 1.2) {
-            lastScan = now;
-            [[TTCJunkOpener shared] bindAllWindows];
-        }
+    if (self.isKeyWindow) {
+        [[TTCJunkOpener shared] ensureFloatingButtonOnWindow:self];
     }
 }
 
