@@ -2,9 +2,6 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 
-// ============================================================================
-// 1. LƯU CẤU HÌNH (NSUserDefaults)
-// ============================================================================
 static NSString * const kTTCNoAdsKey      = @"TTC_NoAds";
 static NSString * const kTTCCleanUIKey    = @"TTC_CleanUI";
 static NSString * const kTTCDownloadKey   = @"TTC_NoWatermarkDownload";
@@ -21,9 +18,47 @@ static void TTCSetBool(NSString *key, BOOL value) {
     [d synchronize];
 }
 
-// ============================================================================
-// 2. MÀN HÌNH CÀI ĐẶT TIKTOK CLEANER
-// ============================================================================
+static UIViewController *TTCFindTopViewController(void) {
+    UIWindow *targetWin = nil;
+    for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
+            for (UIWindow *w in scene.windows) {
+                if (w.isKeyWindow && w.rootViewController) {
+                    targetWin = w;
+                    break;
+                }
+            }
+            if (!targetWin) {
+                for (UIWindow *w in scene.windows) {
+                    if (w.rootViewController) {
+                        targetWin = w;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (!targetWin) {
+        for (UIWindow *w in [UIApplication sharedApplication].windows) {
+            if (w.rootViewController) {
+                targetWin = w;
+                break;
+            }
+        }
+    }
+    UIViewController *vc = targetWin.rootViewController;
+    while (vc.presentedViewController) {
+        vc = vc.presentedViewController;
+    }
+    if ([vc isKindOfClass:[UITabBarController class]]) {
+        vc = ((UITabBarController *)vc).selectedViewController ?: vc;
+    }
+    if ([vc isKindOfClass:[UINavigationController class]]) {
+        vc = ((UINavigationController *)vc).visibleViewController ?: vc;
+    }
+    return vc;
+}
+
 @interface TTCSettingsViewController : UITableViewController
 @property (nonatomic, strong) NSArray<NSDictionary *> *items;
 @end
@@ -59,7 +94,7 @@ static void TTCSetBool(NSString *key, BOOL value) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @"Khởi động lại TikTok nếu thay đổi chưa áp dụng ngay.\nMẹo mở nhanh: Chạm giữ 3 ngón tay vào màn hình bất kỳ.";
+    return @"Khởi động lại TikTok nếu thay đổi chưa áp dụng ngay.\nMở nhanh: Gõ đúp 2 ngón tay vào màn hình bất kỳ.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -88,84 +123,60 @@ static void TTCSetBool(NSString *key, BOOL value) {
 
 @end
 
-// ============================================================================
-// 3. BỘ MỞ MENU & CỬ CHỈ TRÊN MỌI CỬA SỔ
-// ============================================================================
-@interface TTCBridge : NSObject
+@interface TTCOpener : NSObject
 + (instancetype)shared;
-- (void)openMenu;
-- (void)attachGesturesToWindow:(UIWindow *)window;
-- (void)scanAllWindows;
+- (void)presentMenu;
+- (void)bindGestureToWindow:(UIWindow *)win;
+- (void)bindAllWindows;
 @end
 
-@implementation TTCBridge
+@implementation TTCOpener
 
 + (instancetype)shared {
-    static TTCBridge *inst = nil;
+    static TTCOpener *s = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        inst = [[TTCBridge alloc] init];
+        s = [[TTCOpener alloc] init];
     });
-    return inst;
+    return s;
 }
 
-- (void)attachGesturesToWindow:(UIWindow *)window {
-    if (!window) return;
-    BOOL has3Finger = NO;
-    for (UIGestureRecognizer *g in window.gestureRecognizers) {
-        if ([g.name isEqualToString:@"TTC_3FingerHold"]) has3Finger = YES;
+- (void)bindGestureToWindow:(UIWindow *)win {
+    if (!win) return;
+    for (UIGestureRecognizer *g in win.gestureRecognizers) {
+        if ([g.name isEqualToString:@"TTC_2FingerDoubleTap"]) return;
     }
-    if (!has3Finger) {
-        UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(onGesture:)];
-        lp.numberOfTouchesRequired = 3;
-        lp.minimumPressDuration = 0.5;
-        lp.cancelsTouchesInView = NO;
-        lp.name = @"TTC_3FingerHold";
-        [window addGestureRecognizer:lp];
-    }
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onTap:)];
+    tap.numberOfTouchesRequired = 2;
+    tap.numberOfTapsRequired = 2;
+    tap.cancelsTouchesInView = NO;
+    tap.name = @"TTC_2FingerDoubleTap";
+    [win addGestureRecognizer:tap];
 }
 
-- (void)scanAllWindows {
+- (void)bindAllWindows {
     for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
         if ([scene isKindOfClass:[UIWindowScene class]]) {
             for (UIWindow *w in scene.windows) {
-                [self attachGesturesToWindow:w];
+                [self bindGestureToWindow:w];
             }
         }
     }
     for (UIWindow *w in [UIApplication sharedApplication].windows) {
-        [self attachGesturesToWindow:w];
+        [self bindGestureToWindow:w];
     }
 }
 
-- (void)onGesture:(UILongPressGestureRecognizer *)g {
-    if (g.state == UIGestureRecognizerStateBegan) {
+- (void)onTap:(UITapGestureRecognizer *)tap {
+    if (tap.state == UIGestureRecognizerStateRecognized) {
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-        [self openMenu];
+        [self presentMenu];
     }
 }
 
-- (void)openMenu {
-    UIWindow *win = nil;
-    for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
-            for (UIWindow *w in scene.windows) {
-                if (w.isKeyWindow) { win = w; break; }
-            }
-        }
-    }
-    if (!win && [UIApplication sharedApplication].windows.count > 0) {
-        win = [UIApplication sharedApplication].windows.firstObject;
-    }
-    if (!win || !win.rootViewController) return;
-
-    UIViewController *top = win.rootViewController;
-    while (top.presentedViewController) {
-        top = top.presentedViewController;
-    }
-    if ([top isKindOfClass:[UINavigationController class]]) {
-        if ([((UINavigationController *)top).visibleViewController isKindOfClass:[TTCSettingsViewController class]]) return;
-    }
+- (void)presentMenu {
+    UIViewController *top = TTCFindTopViewController();
+    if (!top || [top isKindOfClass:[TTCSettingsViewController class]]) return;
 
     TTCSettingsViewController *vc = [[TTCSettingsViewController alloc] init];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
@@ -175,39 +186,26 @@ static void TTCSetBool(NSString *key, BOOL value) {
 
 @end
 
-// ============================================================================
-// 4. LOGOS HOOKS: GẮN GESTURE & CHỨC NĂNG TIKTOK
-// ============================================================================
 %hook UIWindow
-
 - (void)makeKeyAndVisible {
     %orig;
-    [[TTCBridge shared] attachGesturesToWindow:self];
+    [[TTCOpener shared] bindGestureToWindow:self];
 }
-
-- (void)didAddSubview:(UIView *)subview {
-    %orig;
-    [[TTCBridge shared] attachGesturesToWindow:self];
-}
-
 %end
 
 %hook AWEAwemeModel
-
 - (BOOL)isAds {
     if (TTCGetBool(kTTCNoAdsKey, YES)) return NO;
     return %orig;
 }
-
 - (BOOL)preventDownload {
     if (TTCGetBool(kTTCDownloadKey, YES)) return NO;
     return %orig;
 }
-
 %end
 
 %ctor {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [[TTCBridge shared] scanAllWindows];
+        [[TTCOpener shared] bindAllWindows];
     });
 }
