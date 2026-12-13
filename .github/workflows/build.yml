@@ -17,7 +17,7 @@ jobs:
       - name: Install Dependencies
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y fakeroot git perl unzip curl xz-utils libtinfo5 libxml2 ca-certificates
+          DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential fakeroot git perl unzip curl xz-utils libtinfo5 libxml2 ca-certificates
 
       - name: Setup Theos, Toolchain & iOS SDK
         run: |
