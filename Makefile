@@ -1,12 +1,12 @@
-TARGET := iphone:clang:latest:15.0
-INSTALL_TARGET_PROCESSES = Aweme
+TARGET := iphone:clang:14.5:14.0
+ARCHS := arm64
 
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = TikTokCleaner
 
 TikTokCleaner_FILES = Tweak.xm
-TikTokCleaner_CFLAGS = -fobjc-arc
 TikTokCleaner_FRAMEWORKS = UIKit Foundation CoreGraphics
+TikTokCleaner_CFLAGS = -fobjc-arc -fno-modules
 
-include $(THEOS)/makefiles/tweak.mk
+include $(THEOS_MAKE_PATH)/tweak.mk
