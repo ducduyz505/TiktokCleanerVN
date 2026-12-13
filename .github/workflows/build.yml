@@ -28,7 +28,20 @@ jobs:
           ln -sf "$(command -v clang++)" "$THEOS/toolchain/linux/iphone/bin/clang++"
           ln -sf "$(command -v ar)"      "$THEOS/toolchain/linux/iphone/bin/ar"
 
-          printf '%s\n' '#!/usr/bin/env bash' 'exec ld.lld -flavor darwin "$@"' > "$THEOS/toolchain/linux/iphone/bin/ld"
+          printf '%s\n' \
+            '#!/usr/bin/env bash' \
+            'args=()' \
+            'has_arch=0' \
+            'has_plat=0' \
+            'for a in "$@"; do' \
+            '  [ "$a" = "-arch" ] && has_arch=1' \
+            '  [ "$a" = "-platform_version" ] && has_plat=1' \
+            '  args+=("$a")' \
+            'done' \
+            '[ "$has_arch" -eq 0 ] && args+=("-arch" "arm64")' \
+            '[ "$has_plat" -eq 0 ] && args+=("-platform_version" "ios" "12.0" "16.0")' \
+            'exec ld.lld -flavor darwin "${args[@]}"' \
+            > "$THEOS/toolchain/linux/iphone/bin/ld"
           chmod +x "$THEOS/toolchain/linux/iphone/bin/ld"
 
           if ! command -v ldid >/dev/null 2>&1; then
