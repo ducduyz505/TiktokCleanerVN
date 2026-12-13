@@ -213,7 +213,6 @@ static double TTCBytesToMB(unsigned long long bytes) {
     self.view.backgroundColor = [UIColor colorWithRed:0.07 green:0.07 blue:0.09 alpha:1.0];
 
     _scrollView = [[UIScrollView alloc] initWithFrame:self.view.bounds];
-    _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _scrollView.alwaysBounceVertical = YES;
     [self.view addSubview:_scrollView];
 
@@ -371,6 +370,8 @@ static double TTCBytesToMB(unsigned long long bytes) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    _scrollView.frame = self.view.bounds;
+
     CGFloat w = CGRectGetWidth(self.view.bounds);
     CGFloat margin = 16.0;
     CGFloat contentW = w - margin * 2.0;
@@ -552,14 +553,35 @@ static UIViewController *TTCFindTopVC(void) {
 @end
 
 %hook UIWindow
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = %orig;
+    if (self) {
+        [[TTCJunkOpener shared] bindGestureToWindow:self];
+    }
+    return self;
+}
+
+- (instancetype)initWithWindowScene:(UIWindowScene *)windowScene {
+    self = %orig;
+    if (self) {
+        [[TTCJunkOpener shared] bindGestureToWindow:self];
+    }
+    return self;
+}
+
 - (void)makeKeyAndVisible {
     %orig;
     [[TTCJunkOpener shared] bindGestureToWindow:self];
 }
+
 %end
 
 %ctor {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[TTCJunkOpener shared] bindAllWindows];
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [[TTCJunkOpener shared] bindAllWindows];
     });
 }
