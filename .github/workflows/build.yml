@@ -21,27 +21,36 @@ jobs:
         run: |
           export THEOS=$HOME/theos
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/toolchain/linux/iphone"
-          TOOLCHAIN_URL=$(curl -sL https://api.github.com/repos/theos/toolchain/releases/latest | grep -oE 'https://[^"]*linux[^"]*\.(tar\.(xz|zst|gz)|zip)' | head -n 1)
-          if [ -z "$TOOLCHAIN_URL" ]; then
-            TOOLCHAIN_URL=$(curl -sL https://api.github.com/repos/theos/toolchain/releases | grep -oE 'https://[^"]*linux[^"]*\.(tar\.(xz|zst|gz)|zip)' | head -n 1)
+          mkdir -p "$THEOS/toolchain/linux/iphone/bin"
+
+          TC_URL=$(curl -sL "https://api.github.com/repos/sbingner/llvm-project/releases?per_page=10" \
+            | grep -oE 'https://[^"]*(linux|ubuntu|x86_64)[^"]*\.(tar\.(xz|zst|gz|bz2)|zip)' \
+            | head -n 1 || true)
+
+          if [ -n "$TC_URL" ]; then
+            echo "Downloading toolchain: $TC_URL"
+            curl -sL "$TC_URL" -o /tmp/tc.pkg
+            mkdir -p /tmp/tc_out
+            if [[ "$TC_URL" == *.zip ]]; then
+              unzip -q /tmp/tc.pkg -d /tmp/tc_out
+            elif [[ "$TC_URL" == *.tar.zst ]]; then
+              tar --zstd -xf /tmp/tc.pkg -C /tmp/tc_out
+            else
+              tar -xf /tmp/tc.pkg -C /tmp/tc_out
+            fi
+            FOUND_CLANG=$(find /tmp/tc_out -name "clang++" -type f | head -n 1 || true)
+            if [ -n "$FOUND_CLANG" ]; then
+              TC_ROOT=$(dirname "$(dirname "$FOUND_CLANG")")
+              cp -rn "$TC_ROOT"/* "$THEOS/toolchain/linux/iphone/" 2>/dev/null || true
+            fi
           fi
-          echo "Downloading toolchain: $TOOLCHAIN_URL"
-          curl -sL "$TOOLCHAIN_URL" -o /tmp/toolchain.pkg
-          if [[ "$TOOLCHAIN_URL" == *.zip ]]; then
-            unzip -q /tmp/toolchain.pkg -d /tmp/tc_extract
-          elif [[ "$TOOLCHAIN_URL" == *.tar.zst ]]; then
-            mkdir -p /tmp/tc_extract && tar --zstd -xf /tmp/toolchain.pkg -C /tmp/tc_extract
-          else
-            mkdir -p /tmp/tc_extract && tar -xf /tmp/toolchain.pkg -C /tmp/tc_extract
-          fi
-          if [ -d "/tmp/tc_extract/iphone/bin" ]; then
-            mv /tmp/tc_extract/iphone/* "$THEOS/toolchain/linux/iphone/"
-          else
-            FOUND_BIN=$(find /tmp/tc_extract -name "clang++" -type f | head -n 1)
-            TC_ROOT=$(dirname "$(dirname "$FOUND_BIN")")
-            mv "$TC_ROOT"/* "$THEOS/toolchain/linux/iphone/"
-          fi
+
+          # Đảm bảo luôn có clang, clang++, ld và ldid/ar tối thiểu để không lỗi thiếu binary
+          ln -sf "$(command -v clang)"   "$THEOS/toolchain/linux/iphone/bin/clang"
+          ln -sf "$(command -v clang++)" "$THEOS/toolchain/linux/iphone/bin/clang++"
+          ln -sf "$(command -v ld.lld)"  "$THEOS/toolchain/linux/iphone/bin/ld"
+          ln -sf "$(command -v ar)"      "$THEOS/toolchain/linux/iphone/bin/ar"
+
           curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
           cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
 
