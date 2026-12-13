@@ -1,0 +1,8 @@
+﻿Package: com.ducduy.tiktokvn
+Name: TikTok VN
+Version: 0.0.1
+Architecture: iphoneos-arm64
+Description: Tweak tien ich va giao dien cho TikTok iOS
+Maintainer: Duc Duy <qicute@example.com>
+Author: Duc Duy <qicute@example.com>
+Section: Tweaks
