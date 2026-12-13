@@ -1,3 +1,7 @@
+#ifndef _LIBCPP_USING_IF_EXISTS
+#define _LIBCPP_USING_IF_EXISTS
+#endif
+
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
