@@ -89,7 +89,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
         _progressLayer.lineWidth = 11.0;
         _progressLayer.lineCap = kCALineCapRound;
         _progressLayer.strokeStart = 0.0;
-        _progressLayer.strokeEnd = 0.85;
+        _progressLayer.strokeEnd = 0.0;
 
         _gradientLayer = [CAGradientLayer layer];
         _gradientLayer.startPoint = CGPointMake(0.0, 0.2);
@@ -159,15 +159,19 @@ static double TTCBytesToMB(unsigned long long bytes) {
 
 - (void)setValueMB:(double)mb cleaned:(BOOL)cleaned {
     _sizeLabel.text = [NSString stringWithFormat:@"%.1f MB", mb];
-    CGFloat ratio = MIN(1.0, MAX(0.08, mb / 500.0));
-    _progressLayer.strokeEnd = cleaned ? 0.05 : ratio;
 
-    if (cleaned || mb < 0.5) {
+    BOOL isClean = cleaned || mb < 0.1;
+    if (isClean) {
+        _progressLayer.strokeEnd = 0.0;
+        _gradientLayer.hidden = YES;
         _statusLabel.text = @"Tình trạng: Đã sạch sẽ";
         _statusLabel.textColor = [UIColor colorWithRed:0.18 green:0.90 blue:0.72 alpha:1.0];
         _statusPill.backgroundColor = [UIColor colorWithRed:0.08 green:0.24 blue:0.20 alpha:0.85];
         _statusPill.layer.borderColor = [UIColor colorWithRed:0.18 green:0.90 blue:0.72 alpha:0.35].CGColor;
     } else {
+        _gradientLayer.hidden = NO;
+        CGFloat ratio = MIN(1.0, MAX(0.12, mb / 500.0));
+        _progressLayer.strokeEnd = ratio;
         _statusLabel.text = @"Tình trạng: Cần dọn dẹp";
         _statusLabel.textColor = [UIColor colorWithRed:1.0 green:0.36 blue:0.52 alpha:1.0];
         _statusPill.backgroundColor = [UIColor colorWithRed:0.25 green:0.10 blue:0.14 alpha:0.85];
@@ -219,7 +223,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [_scrollView addSubview:_grabberView];
 
     _titleLabel = [[UILabel alloc] init];
-    _titleLabel.text = @"🧹 TikTokCleaner";
+    _titleLabel.text = @"🧹 TikTokCleaner Phiên bản 2.50.505";
     _titleLabel.textColor = [UIColor whiteColor];
     _titleLabel.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
     _titleLabel.textAlignment = NSTextAlignmentCenter;
@@ -259,13 +263,13 @@ static double TTCBytesToMB(unsigned long long bytes) {
 
     _cacheSizeLabel = [self makeRowInCard:_cardView
                                     yOffset:34
-                                       icon:@"📁"
+                                       icon:@"😒"
                                       title:@"Bộ nhớ đệm (Caches)"
                                    subtitle:@"Library/Caches, video cache"];
 
     _tmpSizeLabel = [self makeRowInCard:_cardView
                                   yOffset:92
-                                     icon:@"🕒"
+                                     icon:@"🤡"
                                     title:@"Tệp tạm thời (tmp)"
                                  subtitle:@"Các tệp cache phiên bản"];
 
@@ -287,7 +291,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [_cardView addSubview:_totalSummaryLabel];
 
     _cleanButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    [_cleanButton setTitle:@"🧹  DỌN DẸP NGAY" forState:UIControlStateNormal];
+    [_cleanButton setTitle:@"🧹🔥 DỌN DẸP NGAY" forState:UIControlStateNormal];
     [_cleanButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     _cleanButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
     _cleanButton.layer.cornerRadius = 24.0;
@@ -305,7 +309,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [_scrollView addSubview:_cleanButton];
 
     _hintUnderBtnLabel = [[UILabel alloc] init];
-    _hintUnderBtnLabel.text = @"Giải phóng dung lượng để TikTok mượt mà hơn";
+    _hintUnderBtnLabel.text = @"Giải phóng dung lượng để TikTok mượt mà hơn 😎😎";
     _hintUnderBtnLabel.textColor = [UIColor colorWithWhite:0.58 alpha:1.0];
     _hintUnderBtnLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
     _hintUnderBtnLabel.textAlignment = NSTextAlignmentCenter;
@@ -326,7 +330,7 @@ static double TTCBytesToMB(unsigned long long bytes) {
     [_tipBoxView addSubview:_tipLabel];
 
     _footerLabel = [[UILabel alloc] init];
-    _footerLabel.text = @" Dev by Đức Duyy👑 • TikTokCleaner • ✅";
+    _footerLabel.text = @"Dev by Đức Duy👑 • TikTokCleaner • Phiên bản 2.50.505";
     _footerLabel.textColor = [UIColor colorWithWhite:0.44 alpha:1.0];
     _footerLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
     _footerLabel.textAlignment = NSTextAlignmentCenter;
