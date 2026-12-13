@@ -1,4 +1,4 @@
-﻿#import <UIKit/UIKit.h>
+#import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 
@@ -9,11 +9,9 @@ static NSString * const kTTVNOledKeyboardKey = @"TTVN_OledKeyboard";
 static NSString * const kTTVNHideClutterKey  = @"TTVN_HideClutter";
 static NSString * const kTTVNStreakKey       = @"TTVN_StreakProtect";
 static NSString * const kTTVNGhostKey        = @"TTVN_GhostMode";
-static NSString * const kTTVNFontModeKey     = @"TTVN_FontMode"; // 0: Mặc định, 1: Avenir Next, 2: Menlo, 3: System Rounded
+static NSString * const kTTVNFontModeKey     = @"TTVN_FontMode";
 
 static NSInteger const kTTVNSettingsBannerTag = 992201;
-
-#pragma mark - Preferences
 
 static BOOL ttvnBoolPref(NSString *key, BOOL defaultValue) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -52,8 +50,6 @@ static BOOL ttvnIsAtLeastIOS(NSInteger major, NSInteger minor) {
     NSOperatingSystemVersion ver = { major, minor, 0 };
     return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:ver];
 }
-
-#pragma mark - Window & ViewController Lookup
 
 static UIWindow *ttvnKeyWindow(void) {
     if (ttvnIsAtLeastIOS(13, 0)) {
@@ -102,8 +98,6 @@ static void ttvnShowModal(NSString *title, NSString *message, BOOL canCopy) {
     [host presentViewController:alert animated:YES completion:nil];
 }
 
-#pragma mark - Font Mapping
-
 static UIFont *ttvnMapFont(UIFont *orig) {
     if (!ttvnBoolPref(kTTVNEnabledKey, YES)) return orig;
     NSInteger mode = ttvnFontMode();
@@ -126,8 +120,6 @@ static UIFont *ttvnMapFont(UIFont *orig) {
     }
     return orig;
 }
-
-#pragma mark - Junk Cleaner (TikTok Sandbox: Caches & tmp)
 
 static unsigned long long ttvnPathSize(NSString *path, NSFileManager *fm) {
     if (!path || path.length == 0) return 0;
@@ -235,8 +227,6 @@ static void ttvnRunJunkCleaner(void) {
         });
     });
 }
-
-#pragma mark - Video Info & Media Download
 
 static BOOL ttvnIsFilteredNoiseText(NSString *txt) {
     static NSSet<NSString *> *noise = nil;
@@ -396,8 +386,6 @@ static void ttvnDownloadMedia(BOOL audioOnly) {
     }];
     [task resume];
 }
-
-#pragma mark - TikTok Control Panel (Giao diện thẻ phân nhóm)
 
 @interface TTVNControlViewController : UIViewController <UITableViewDataSource, UITableViewDelegate>
 @property (nonatomic, strong) UITableView *tableView;
@@ -589,8 +577,6 @@ static void ttvnDownloadMedia(BOOL audioOnly) {
     [host presentViewController:panel animated:YES completion:nil];
 }
 @end
-
-#pragma mark - Settings Injection & Hooks
 
 static BOOL ttvnIsSettingsTable(UITableView *tv) {
     UIResponder *r = tv;
