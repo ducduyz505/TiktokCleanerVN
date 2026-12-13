@@ -1,6 +1,5 @@
 TARGET := iphone:clang:14.5:14.0
 ARCHS = arm64
-THEOS_PACKAGE_SCHEME = rootless
 FINALPACKAGE = 1
 ADDITIONAL_OBJCFLAGS = -fno-modules
 
