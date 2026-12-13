@@ -630,14 +630,7 @@ static BOOL ttcIsSettingsOrProfileTableView(UITableView *tv) {
     btn.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     btn.backgroundColor = [UIColor colorWithWhite:1.0f alpha:0.12f];
     btn.layer.cornerRadius = 10.0f;
-    if (ttcIsAtLeastIOS(15, 0)) {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunguarded-availability-new"
-        btn.tintColor = [UIColor systemCyanColor];
-#pragma clang diagnostic pop
-    } else {
-        btn.tintColor = [UIColor colorWithRed:0.20f green:0.80f blue:0.95f alpha:1.0f];
-    }
+    btn.tintColor = [UIColor colorWithRed:0.12f green:0.86f blue:0.96f alpha:1.0f];
     btn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     [btn setTitle:@"🧹 TikTokCleaner • Dọn rác & Cache (Đức Duy)" forState:UIControlStateNormal];
     [btn addTarget:[TTCQuickMenuHelper class] action:@selector(ttcOpenCleaner) forControlEvents:UIControlEventTouchUpInside];
