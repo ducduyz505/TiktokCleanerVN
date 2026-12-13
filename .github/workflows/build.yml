@@ -94,9 +94,11 @@ jobs:
           THEOS="$HOME/theos"
           export THEOS
           make package FINALPACKAGE=1
+          mkdir -p dist-dylib
+          find .theos/obj -name "*.dylib" -exec cp -f {} dist-dylib/ \;
 
-      - name: Upload deb artifact
+      - name: Upload dylib and deb artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TikTokVN-deb
-          path: packages/*.deb
+          name: TikTokVN-dylib
+          path: dist-dylib/*.dylib
