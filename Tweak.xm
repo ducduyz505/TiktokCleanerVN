@@ -1,745 +1,381 @@
-#ifndef _LIBCPP_USING_IF_EXISTS
-#define _LIBCPP_USING_IF_EXISTS
-#endif
-
 #import <UIKit/UIKit.h>
-#import <objc/runtime.h>
-#import <objc/message.h>
+#import <Foundation/Foundation.h>
 
-static NSString * const kTTVNEnabledKey      = @"TTVN_Enabled";
-static NSString * const kTTVNNoAdsKey        = @"TTVN_NoAds";
-static NSString * const kTTVNOledUIKey       = @"TTVN_OledUI";
-static NSString * const kTTVNOledKeyboardKey = @"TTVN_OledKeyboard";
-static NSString * const kTTVNHideClutterKey  = @"TTVN_HideClutter";
-static NSString * const kTTVNStreakKey       = @"TTVN_StreakProtect";
-static NSString * const kTTVNGhostKey        = @"TTVN_GhostMode";
-static NSString * const kTTVNFontModeKey     = @"TTVN_FontMode";
+// Cấu hình thông tin & ngưỡng dọn dẹp
+#define AUTHOR_NAME @"SGolden 9999 Azure"
+#define AUTO_CLEAN_THRESHOLD_BYTES (500ULL * 1024ULL * 1024ULL)
+#define kAutoCleanEnabledKey @"TTCleaner_AutoCleanEnabled"
 
-static BOOL ttvnBoolPref(NSString *key, BOOL defaultValue) {
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    id obj = [ud objectForKey:key];
-    return obj ? [obj boolValue] : defaultValue;
+@interface TikTokCleanerMenuView : UIView
+@property (nonatomic, copy) void (^onCleanTapped)(void);
+@property (nonatomic, copy) void (^onRestartTapped)(void);
+@property (nonatomic, copy) void (^onDismissTapped)(void);
+- (instancetype)initWithFrame:(CGRect)frame
+                    totalSize:(unsigned long long)totalBytes
+                   cachesSize:(unsigned long long)cachesBytes
+                     gurdSize:(unsigned long long)gurdBytes
+                      tmpSize:(unsigned long long)tmpBytes;
+@end
+
+@implementation TikTokCleanerMenuView {
+    UIView *_cardView;
+    UILabel *_sizeLabel;
+    UILabel *_detailLabel;
 }
 
-static void ttvnSetBoolPref(NSString *key, BOOL value) {
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    [ud setBool:value forKey:key];
-    [ud synchronize];
-}
+- (instancetype)initWithFrame:(CGRect)frame
+                    totalSize:(unsigned long long)totalBytes
+                   cachesSize:(unsigned long long)cachesBytes
+                     gurdSize:(unsigned long long)gurdBytes
+                      tmpSize:(unsigned long long)tmpBytes {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.55];
+        
+        // Chạm ra ngoài vùng menu để đóng
+        UITapGestureRecognizer *bgTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissSelf)];
+        [self addGestureRecognizer:bgTap];
 
-static NSInteger ttvnFontMode(void) {
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    id obj = [ud objectForKey:kTTVNFontModeKey];
-    return obj ? [obj integerValue] : 0;
-}
+        // Khung Card chính giữa màn hình
+        CGFloat cardWidth = MIN(frame.size.width - 48.0, 340.0);
+        CGFloat cardHeight = 335.0;
+        _cardView = [[UIView alloc] initWithFrame:CGRectMake((frame.size.width - cardWidth) / 2.0,
+                                                             (frame.size.height - cardHeight) / 2.0,
+                                                             cardWidth,
+                                                             cardHeight)];
+        _cardView.backgroundColor = [UIColor secondarySystemBackgroundColor];
+        _cardView.layer.cornerRadius = 22.0;
+        _cardView.layer.shadowColor = [UIColor blackColor].CGColor;
+        _cardView.layer.shadowOpacity = 0.25;
+        _cardView.layer.shadowRadius = 16.0;
+        _cardView.layer.shadowOffset = CGSizeMake(0, 8);
+        [self addSubview:_cardView];
 
-static void ttvnSetFontMode(NSInteger mode) {
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    [ud setInteger:mode forKey:kTTVNFontModeKey];
-    [ud synchronize];
-}
+        // Chặn sự kiện chạm xuyên qua card
+        UITapGestureRecognizer *cardTap = [[UITapGestureRecognizer alloc] initWithTarget:nil action:nil];
+        [_cardView addGestureRecognizer:cardTap];
 
-static NSString *ttvnFontModeName(NSInteger mode) {
-    switch (mode) {
-        case 1: return @"Avenir Next";
-        case 2: return @"Menlo";
-        case 3: return @"System Rounded";
-        default: return @"Mặc định";
+        // 1. Tiêu đề Menu
+        UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 18, cardWidth - 40, 26)];
+        titleLabel.text = @"🧹 TikTok Cleaner";
+        titleLabel.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightBold];
+        titleLabel.textAlignment = NSTextAlignmentCenter;
+        titleLabel.textColor = [UIColor labelColor];
+        [_cardView addSubview:titleLabel];
+
+        // 2. Khung hiển thị dung lượng rác
+        UIView *infoBox = [[UIView alloc] initWithFrame:CGRectMake(18, 54, cardWidth - 36, 86)];
+        infoBox.backgroundColor = [UIColor tertiarySystemBackgroundColor];
+        infoBox.layer.cornerRadius = 14.0;
+        [_cardView addSubview:infoBox];
+
+        double totalMB = (double)totalBytes / (1024.0 * 1024.0);
+        double cachesMB = (double)cachesBytes / (1024.0 * 1024.0);
+        double gurdMB = (double)gurdBytes / (1024.0 * 1024.0);
+        double tmpMB = (double)tmpBytes / (1024.0 * 1024.0);
+
+        _sizeLabel = [[UILabel alloc] initWithFrame:CGRectMake(12, 10, infoBox.frame.size.width - 24, 28)];
+        _sizeLabel.text = [NSString stringWithFormat:@"Tổng rác: %.2f MB", totalMB];
+        _sizeLabel.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightHeavy];
+        _sizeLabel.textColor = (totalMB > 500.0) ? [UIColor systemRedColor] : [UIColor systemBlueColor];
+        _sizeLabel.textAlignment = NSTextAlignmentCenter;
+        [infoBox addSubview:_sizeLabel];
+
+        _detailLabel = [[UILabel alloc] initWithFrame:CGRectMake(12, 40, infoBox.frame.size.width - 24, 38)];
+        _detailLabel.text = [NSString stringWithFormat:@"Caches: %.1f MB  •  Gurd: %.1f MB\ntmp: %.1f MB (Giữ nguyên tài khoản)", cachesMB, gurdMB, tmpMB];
+        _detailLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
+        _detailLabel.textColor = [UIColor secondaryLabelColor];
+        _detailLabel.numberOfLines = 2;
+        _detailLabel.textAlignment = NSTextAlignmentCenter;
+        [infoBox addSubview:_detailLabel];
+
+        // 3. Hàng công tắc Tự động dọn > 500MB
+        UILabel *autoLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 152, cardWidth - 95, 30)];
+        autoLabel.text = @"Tự động dọn (> 500 MB)";
+        autoLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+        autoLabel.textColor = [UIColor labelColor];
+        [_cardView addSubview:autoLabel];
+
+        UISwitch *autoSwitch = [[UISwitch alloc] initWithFrame:CGRectMake(cardWidth - 70, 151, 51, 31)];
+        BOOL isAutoOn = [[NSUserDefaults standardUserDefaults] objectForKey:kAutoCleanEnabledKey] ? [[NSUserDefaults standardUserDefaults] boolForKey:kAutoCleanEnabledKey] : YES;
+        autoSwitch.on = isAutoOn;
+        [autoSwitch addTarget:self action:@selector(toggleAutoClean:) forControlEvents:UIControlEventValueChanged];
+        [_cardView addSubview:autoSwitch];
+
+        // 4. Nút Dọn dẹp ngay
+        UIButton *cleanBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+        cleanBtn.frame = CGRectMake(18, 194, cardWidth - 36, 42);
+        cleanBtn.backgroundColor = [UIColor systemRedColor];
+        [cleanBtn setTitle:@"Dọn dẹp tệp tin rác ngay" forState:UIControlStateNormal];
+        [cleanBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        cleanBtn.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightBold];
+        cleanBtn.layer.cornerRadius = 12.0;
+        [cleanBtn addTarget:self action:@selector(cleanBtnPressed) forControlEvents:UIControlEventTouchUpInside];
+        [_cardView addSubview:cleanBtn];
+
+        // 5. Nút Khởi động lại App (Giải phóng RAM)
+        UIButton *restartBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+        restartBtn.frame = CGRectMake(18, 244, cardWidth - 36, 40);
+        restartBtn.backgroundColor = [UIColor systemGray5Color];
+        [restartBtn setTitle:@"Thoát App để giải phóng RAM" forState:UIControlStateNormal];
+        [restartBtn setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
+        restartBtn.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+        restartBtn.layer.cornerRadius = 12.0;
+        [restartBtn addTarget:self action:@selector(restartBtnPressed) forControlEvents:UIControlEventTouchUpInside];
+        [_cardView addSubview:restartBtn];
+
+        // 6. Dòng ghi danh Tác giả ở chân Menu
+        UILabel *authorLabel = [[UILabel alloc] initWithFrame:CGRectMake(18, 294, cardWidth - 36, 26)];
+        authorLabel.text = [NSString stringWithFormat:@"Tác giả: %@", AUTHOR_NAME];
+        authorLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+        authorLabel.textColor = [UIColor tertiaryLabelColor];
+        authorLabel.textAlignment = NSTextAlignmentCenter;
+        [_cardView addSubview:authorLabel];
+
+        // Hiệu ứng bung menu mượt mà
+        _cardView.transform = CGAffineTransformMakeScale(0.88, 0.88);
+        self.alpha = 0.0;
+        [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            self.alpha = 1.0;
+            self->_cardView.transform = CGAffineTransformIdentity;
+        } completion:nil];
     }
+    return self;
 }
 
-static BOOL ttvnIsAtLeastIOS(NSInteger major, NSInteger minor) {
-    NSOperatingSystemVersion ver = { major, minor, 0 };
-    return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:ver];
+- (void)toggleAutoClean:(UISwitch *)sender {
+    [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:kAutoCleanEnabledKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
-static UIWindow *ttvnKeyWindow(void) {
-    if (ttvnIsAtLeastIOS(13, 0)) {
-        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (scene.activationState == UISceneActivationStateForegroundActive &&
-                [scene isKindOfClass:[UIWindowScene class]]) {
-                UIWindowScene *ws = (UIWindowScene *)scene;
-                for (UIWindow *w in ws.windows) {
-                    if (w.isKeyWindow) return w;
-                }
-                if (ws.windows.count > 0) return ws.windows.firstObject;
-            }
-        }
-    }
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    return [UIApplication sharedApplication].keyWindow;
-#pragma clang diagnostic pop
+- (void)cleanBtnPressed {
+    if (self.onCleanTapped) self.onCleanTapped();
+    _sizeLabel.text = @"Tổng rác: 0.00 MB";
+    _sizeLabel.textColor = [UIColor systemGreenColor];
+    _detailLabel.text = @"Caches: 0.0 MB  •  Gurd: 0.0 MB\ntmp: 0.0 MB (Đã dọn sạch sẽ!)";
 }
 
-static UIViewController *ttvnTopVC(void) {
-    UIViewController *vc = ttvnKeyWindow().rootViewController;
-    while (vc.presentedViewController) {
-        vc = vc.presentedViewController;
-    }
-    return vc;
+- (void)restartBtnPressed {
+    if (self.onRestartTapped) self.onRestartTapped();
 }
 
-static void ttvnShowModal(NSString *title, NSString *message, BOOL canCopy) {
-    UIViewController *host = ttvnTopVC();
-    if (!host) return;
-
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
-                                                                   message:message
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    if (canCopy) {
-        [alert addAction:[UIAlertAction actionWithTitle:@"Sao chép"
-                                                  style:UIAlertActionStyleDefault
-                                                handler:^(__unused UIAlertAction *a) {
-            [UIPasteboard generalPasteboard].string = message ?: @"";
-        }]];
-    }
-    [alert addAction:[UIAlertAction actionWithTitle:@"Đóng"
-                                              style:UIAlertActionStyleCancel
-                                            handler:nil]];
-    [host presentViewController:alert animated:YES completion:nil];
+- (void)dismissSelf {
+    [UIView animateWithDuration:0.18 animations:^{
+        self.alpha = 0.0;
+        self->_cardView.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    } completion:^(BOOL finished) {
+        [self removeFromSuperview];
+        if (self.onDismissTapped) self.onDismissTapped();
+    }];
 }
 
-static UIFont *ttvnMapFont(UIFont *orig) {
-    if (!ttvnBoolPref(kTTVNEnabledKey, YES)) return orig;
-    NSInteger mode = ttvnFontMode();
-    if (mode == 0 || !orig) return orig;
+@end
 
-    CGFloat size = orig.pointSize > 0 ? orig.pointSize : 14.0f;
-    if (mode == 1) {
-        UIFont *f = [UIFont fontWithName:@"AvenirNext-Medium" size:size];
-        return f ?: ([UIFont fontWithName:@"AvenirNext-Regular" size:size] ?: orig);
-    } else if (mode == 2) {
-        UIFont *f = [UIFont fontWithName:@"Menlo-Regular" size:size];
-        return f ?: [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
-    } else if (mode == 3) {
-        if (ttvnIsAtLeastIOS(13, 0)) {
-            UIFont *base = [UIFont systemFontOfSize:size weight:UIFontWeightRegular];
-            UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-            if (desc) return [UIFont fontWithDescriptor:desc size:size];
-        }
-        return orig;
-    }
-    return orig;
-}
+@interface TikTokCleaner : NSObject
++ (instancetype)sharedInstance;
+- (void)setupGesture;
+- (void)checkAndAutoClean;
+- (void)showCleanerMenu;
+- (unsigned long long)sizeOfDirectory:(NSString *)dirPath;
+- (void)cleanJunkFiles;
+- (void)showToastBanner:(NSString *)message;
+@end
 
-static unsigned long long ttvnPathSize(NSString *path, NSFileManager *fm) {
-    if (!path || path.length == 0) return 0;
-    BOOL isDir = NO;
-    if (![fm fileExistsAtPath:path isDirectory:&isDir]) return 0;
+@implementation TikTokCleaner
 
-    if (!isDir) {
-        NSDictionary *attrs = [fm attributesOfItemAtPath:path error:nil];
-        return [attrs[NSFileSize] unsignedLongLongValue];
-    }
-
-    unsigned long long total = 0;
-    NSArray<NSString *> *rels = [fm subpathsAtPath:path];
-    for (NSString *rel in rels) {
-        NSString *full = [path stringByAppendingPathComponent:rel];
-        NSDictionary *fAttrs = [fm attributesOfItemAtPath:full error:nil];
-        if ([fAttrs[NSFileType] isEqualToString:NSFileTypeRegular]) {
-            total += [fAttrs[NSFileSize] unsignedLongLongValue];
-        }
-    }
-    return total;
-}
-
-static NSString *ttvnFormatBytes(unsigned long long bytes) {
-    if (bytes < 1024) return [NSString stringWithFormat:@"%llu B", bytes];
-    if (bytes < 1024ULL * 1024ULL) return [NSString stringWithFormat:@"%.1f KB", (double)bytes / 1024.0];
-    if (bytes < 1024ULL * 1024ULL * 1024ULL) return [NSString stringWithFormat:@"%.2f MB", (double)bytes / (1024.0 * 1024.0)];
-    return [NSString stringWithFormat:@"%.2f GB", (double)bytes / (1024.0 * 1024.0 * 1024.0)];
-}
-
-static NSArray<NSDictionary<NSString *, NSString *> *> *ttvnJunkTargets(void) {
-    NSMutableArray<NSDictionary<NSString *, NSString *> *> *targets = [NSMutableArray array];
-    NSMutableSet<NSString *> *seen = [NSMutableSet set];
-
-    void (^addTarget)(NSString *, NSString *) = ^(NSString *label, NSString *path) {
-        if (path.length > 0 && ![seen containsObject:path]) {
-            [seen addObject:path];
-            [targets addObject:@{ @"label": label, @"path": path }];
-        }
-    };
-
-    NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject];
-    addTarget(@"Library/Caches", caches);
-    addTarget(@"tmp", NSTemporaryDirectory());
-
-    NSString *home = NSHomeDirectory();
-    if (home.length > 0) {
-        addTarget(@"tmp (sandbox)", [home stringByAppendingPathComponent:@"tmp"]);
-    }
-    return targets;
-}
-
-static void ttvnRunJunkCleaner(void) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSFileManager *fm = [NSFileManager defaultManager];
-        NSArray<NSDictionary<NSString *, NSString *> *> *targets = ttvnJunkTargets();
-
-        unsigned long long totalBefore = 0;
-        unsigned long long totalAfter = 0;
-        NSUInteger totalDeleted = 0;
-        NSMutableString *lines = [NSMutableString string];
-
-        for (NSDictionary<NSString *, NSString *> *item in targets) {
-            NSString *label = item[@"label"];
-            NSString *dir = item[@"path"];
-            BOOL isDir = NO;
-            if (![fm fileExistsAtPath:dir isDirectory:&isDir] || !isDir) continue;
-
-            unsigned long long before = ttvnPathSize(dir, fm);
-            NSUInteger deleted = 0;
-
-            for (NSString *entry in [fm contentsOfDirectoryAtPath:dir error:nil]) {
-                NSString *full = [dir stringByAppendingPathComponent:entry];
-                NSError *err = nil;
-                if ([fm removeItemAtPath:full error:&err] && !err) {
-                    deleted++;
-                }
-            }
-
-            unsigned long long after = ttvnPathSize(dir, fm);
-            unsigned long long freed = before > after ? (before - after) : 0;
-
-            totalBefore += before;
-            totalAfter += after;
-            totalDeleted += deleted;
-
-            [lines appendFormat:@"• %@: xóa %lu mục (-%@)\n",
-             label, (unsigned long)deleted, ttvnFormatBytes(freed)];
-        }
-
-        unsigned long long totalFreed = totalBefore > totalAfter ? (totalBefore - totalAfter) : 0;
-        NSString *report = [NSString stringWithFormat:
-                            @"Đã xử lý %lu mục\nTrước dọn: %@\nSau dọn: %@\nGiải phóng: %@\n\n%@",
-                            (unsigned long)totalDeleted,
-                            ttvnFormatBytes(totalBefore),
-                            ttvnFormatBytes(totalAfter),
-                            ttvnFormatBytes(totalFreed),
-                            lines];
-
-        dispatch_async(dispatch_get_main_queue(), ^{
-            ttvnShowModal(@"Dọn dẹp rác TikTok", report, NO);
-        });
-    });
-}
-
-static BOOL ttvnIsFilteredNoiseText(NSString *txt) {
-    static NSSet<NSString *> *noise = nil;
++ (instancetype)sharedInstance {
+    static TikTokCleaner *instance = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        noise = [NSSet setWithArray:@[
-            @"Sponsored", @"Ad", @"Ads", @"Shop", @"TikTok Shop",
-            @"Quảng cáo", @"Tài trợ", @"Đang tải...", @"Thử lại"
-        ]];
+        instance = [[TikTokCleaner alloc] init];
     });
-    return [noise containsObject:txt];
+    return instance;
 }
 
-static void ttvnCollectScreenText(UIView *view, NSMutableArray<NSString *> *list, NSMutableSet<NSString *> *seen) {
-    if (!view || view.hidden || view.alpha <= 0.01f) return;
-
-    NSString *raw = nil;
-    if ([view isKindOfClass:[UILabel class]]) {
-        UILabel *lbl = (UILabel *)view;
-        raw = lbl.text.length > 0 ? lbl.text : lbl.attributedText.string;
-    } else if ([view isKindOfClass:[UITextView class]]) {
-        UITextView *tv = (UITextView *)view;
-        raw = tv.text.length > 0 ? tv.text : tv.attributedText.string;
-    }
-
-    NSString *trim = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (trim.length >= 2 && !ttvnIsFilteredNoiseText(trim) && ![seen containsObject:trim]) {
-        [seen addObject:trim];
-        [list addObject:trim];
-    }
-
-    for (UIView *sub in view.subviews) {
-        ttvnCollectScreenText(sub, list, seen);
-    }
+- (NSString *)cachesPath {
+    return [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject];
 }
 
-static NSURL *ttvnExtractURLFromCandidate(id obj) {
-    if (!obj) return nil;
-    if ([obj isKindOfClass:[NSURL class]]) {
-        NSURL *u = (NSURL *)obj;
-        if (u.scheme.length > 0 && u.host.length > 0) return u;
-    } else if ([obj isKindOfClass:[NSString class]]) {
-        NSString *s = (NSString *)obj;
-        if ([s hasPrefix:@"http://"] || [s hasPrefix:@"https://"]) {
-            return [NSURL URLWithString:s];
+- (NSString *)tmpPath {
+    return NSTemporaryDirectory();
+}
+
+- (NSString *)gurdCachePath {
+    NSString *appSupportDir = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject];
+    return [appSupportDir stringByAppendingPathComponent:@"gurd_cache"];
+}
+
+- (NSArray<NSString *> *)junkDirectories {
+    NSMutableArray *dirs = [NSMutableArray array];
+    if ([self cachesPath]) [dirs addObject:[self cachesPath]];
+    if ([self tmpPath]) [dirs addObject:[self tmpPath]];
+    if ([self gurdCachePath]) [dirs addObject:[self gurdCachePath]];
+    return dirs;
+}
+
+- (unsigned long long)sizeOfDirectory:(NSString *)dirPath {
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    if (!dirPath || ![fileManager fileExistsAtPath:dirPath]) return 0;
+
+    unsigned long long totalSize = 0;
+    NSDirectoryEnumerator *enumerator = [fileManager enumeratorAtPath:dirPath];
+    NSString *file;
+    while ((file = [enumerator nextObject])) {
+        NSString *fullPath = [dirPath stringByAppendingPathComponent:file];
+        NSDictionary *attrs = [fileManager attributesOfItemAtPath:fullPath error:nil];
+        if ([attrs.fileType isEqualToString:NSFileTypeRegular]) {
+            totalSize += [attrs fileSize];
         }
     }
-    return nil;
+    return totalSize;
 }
 
-static NSURL *ttvnFindMediaURLInObject(id obj, NSMutableSet *visited) {
-    if (!obj || [visited containsObject:@((uintptr_t)(__bridge void *)obj)]) return nil;
-    [visited addObject:@((uintptr_t)(__bridge void *)obj)];
-
-    NSURL *direct = ttvnExtractURLFromCandidate(obj);
-    if (direct) {
-        NSString *low = direct.absoluteString.lowercaseString;
-        if ([low containsString:@".mp4"] || [low containsString:@".m4a"] ||
-            [low containsString:@".mp3"] || [low containsString:@"video"] ||
-            [low containsString:@"play"] || [low containsString:@"aweme"]) {
-            return direct;
+- (void)cleanJunkFiles {
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    for (NSString *dirPath in [self junkDirectories]) {
+        if (![fileManager fileExistsAtPath:dirPath]) continue;
+        NSArray *contents = [fileManager contentsOfDirectoryAtPath:dirPath error:nil];
+        for (NSString *item in contents) {
+            NSString *fullPath = [dirPath stringByAppendingPathComponent:item];
+            [fileManager removeItemAtPath:fullPath error:nil];
         }
     }
+}
 
-    NSArray<NSString *> *getters = @[
-        @"URL", @"url", @"asset", @"urlAsset", @"currentItem", @"playerItem",
-        @"player", @"playerController", @"videoPlayer", @"avPlayer"
-    ];
-    for (NSString *name in getters) {
-        SEL sel = NSSelectorFromString(name);
-        if ([obj respondsToSelector:sel]) {
-            @try {
-                id next = ((id (*)(id, SEL))objc_msgSend)(obj, sel);
-                if (next && next != obj) {
-                    NSURL *found = ttvnFindMediaURLInObject(next, visited);
-                    if (found) return found;
-                }
-            } @catch (__unused NSException *ex) {
-            }
+- (void)checkAndAutoClean {
+    BOOL isAutoOn = [[NSUserDefaults standardUserDefaults] objectForKey:kAutoCleanEnabledKey] ? [[NSUserDefaults standardUserDefaults] boolForKey:kAutoCleanEnabledKey] : YES;
+    if (!isAutoOn) return;
+
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        unsigned long long totalSize = [self sizeOfDirectory:[self cachesPath]] +
+                                       [self sizeOfDirectory:[self tmpPath]] +
+                                       [self sizeOfDirectory:[self gurdCachePath]];
+        
+        if (totalSize > AUTO_CLEAN_THRESHOLD_BYTES) {
+            double freedMB = (double)totalSize / (1024.0 * 1024.0);
+            [self cleanJunkFiles];
+            
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSString *toastMsg = [NSString stringWithFormat:@"🧹 Đã tự động dọn %.1f MB rác!", freedMB];
+                [self showToastBanner:toastMsg];
+            });
         }
-    }
-    return nil;
+    });
 }
 
-static void ttvnCollectMediaURLs(UIView *view, NSMutableArray<NSURL *> *urls, NSMutableSet<NSString *> *seen) {
-    if (!view) return;
-    NSMutableSet *visited = [NSMutableSet set];
-    NSURL *u = ttvnFindMediaURLInObject(view, visited);
-    if (u && u.absoluteString.length > 0 && ![seen containsObject:u.absoluteString]) {
-        [seen addObject:u.absoluteString];
-        [urls addObject:u];
-    }
-    for (UIView *sub in view.subviews) {
-        ttvnCollectMediaURLs(sub, urls, seen);
-    }
-}
+- (void)showToastBanner:(NSString *)message {
+    UIWindow *keyWindow = [self getKeyWindow];
+    if (!keyWindow) return;
 
-static void ttvnShowVideoInfoAndCopy(void) {
-    UIWindow *win = ttvnKeyWindow();
-    if (!win) return;
+    UILabel *toastLabel = [[UILabel alloc] init];
+    toastLabel.text = message;
+    toastLabel.textColor = [UIColor whiteColor];
+    toastLabel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.85];
+    toastLabel.font = [UIFont boldSystemFontOfSize:13.0];
+    toastLabel.textAlignment = NSTextAlignmentCenter;
+    toastLabel.layer.cornerRadius = 18.0;
+    toastLabel.clipsToBounds = YES;
+    toastLabel.alpha = 0.0;
 
-    NSMutableArray<NSString *> *texts = [NSMutableArray array];
-    NSMutableSet<NSString *> *seenTxt = [NSMutableSet set];
-    ttvnCollectScreenText(win, texts, seenTxt);
+    CGFloat topPadding = keyWindow.safeAreaInsets.top > 0 ? keyWindow.safeAreaInsets.top + 8 : 28.0;
+    CGFloat width = MIN(keyWindow.bounds.size.width - 40, 310.0);
+    toastLabel.frame = CGRectMake((keyWindow.bounds.size.width - width) / 2.0, topPadding, width, 36.0);
 
-    [texts sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        return [@(b.length) compare:@(a.length)];
-    }];
+    [keyWindow addSubview:toastLabel];
 
-    NSMutableArray<NSURL *> *urls = [NSMutableArray array];
-    NSMutableSet<NSString *> *seenURL = [NSMutableSet set];
-    ttvnCollectMediaURLs(win, urls, seenURL);
-
-    NSMutableString *body = [NSMutableString string];
-    [body appendFormat:@"• Luồng media tìm thấy: %lu\n", (unsigned long)urls.count];
-    for (NSUInteger i = 0; i < MIN((NSUInteger)3, urls.count); i++) {
-        [body appendFormat:@"  [%lu] %@\n", (unsigned long)(i + 1), urls[i].absoluteString];
-    }
-
-    NSUInteger count = MIN((NSUInteger)8, texts.count);
-    [body appendFormat:@"\n• Nội dung / nhãn trên màn hình (%lu):\n", (unsigned long)count];
-    for (NSUInteger i = 0; i < count; i++) {
-        [body appendFormat:@"- %@\n", texts[i]];
-    }
-
-    ttvnShowModal(@"Chi tiết & thông tin video", body, YES);
-}
-
-static void ttvnDownloadMedia(BOOL audioOnly) {
-    UIWindow *win = ttvnKeyWindow();
-    NSMutableArray<NSURL *> *urls = [NSMutableArray array];
-    NSMutableSet<NSString *> *seen = [NSMutableSet set];
-    ttvnCollectMediaURLs(win, urls, seen);
-
-    NSURL *target = urls.firstObject;
-    if (!target) {
-        ttvnShowModal(audioOnly ? @"Tải MP3 / Âm thanh" : @"Tải video không QC",
-                      @"Không tìm thấy URL luồng phát trực tiếp trên khung hiện tại. Bấm 'Sao chép & Chi tiết video' để kiểm tra dữ liệu đang hiển thị.",
-                      NO);
-        return;
-    }
-
-    NSString *ext = audioOnly ? @"m4a" : @"mp4";
-    NSString *fileName = [NSString stringWithFormat:@"TTVN_%lld.%@",
-                          (long long)([[NSDate date] timeIntervalSince1970] * 1000), ext];
-    NSString *docDir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-    NSString *outPath = [docDir stringByAppendingPathComponent:fileName];
-
-    NSURLSessionDownloadTask *task = [[NSURLSession sharedSession]
-        downloadTaskWithURL:target
-          completionHandler:^(NSURL * _Nullable location, NSURLResponse * _Nullable response, NSError * _Nullable error) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (error || !location) {
-                ttvnShowModal(@"Tải xuống thất bại", error.localizedDescription ?: @"Không tải được dữ liệu media.", NO);
-                return;
-            }
-            NSError *moveErr = nil;
-            [[NSFileManager defaultManager] moveItemAtURL:location
-                                                    toURL:[NSURL fileURLWithPath:outPath]
-                                                    error:&moveErr];
-            if (moveErr) {
-                ttvnShowModal(@"Lỗi lưu file", moveErr.localizedDescription, NO);
-                return;
-            }
-            ttvnShowModal(@"Đã lưu file",
-                          [NSString stringWithFormat:@"Định dạng: %@\nĐường dẫn:\n%@", ext.uppercaseString, outPath],
-                          YES);
+    [UIView animateWithDuration:0.3 animations:^{
+        toastLabel.alpha = 1.0;
+    } completion:^(BOOL finished) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [UIView animateWithDuration:0.3 animations:^{
+                toastLabel.alpha = 0.0;
+            } completion:^(BOOL finished) {
+                [toastLabel removeFromSuperview];
+            }];
         });
     }];
-    [task resume];
 }
 
-static BOOL ttvnStringMatchesAny(NSString *str, NSArray<NSString *> *keywords) {
-    if (str.length == 0) return NO;
-    NSString *low = str.lowercaseString;
-    for (NSString *kw in keywords) {
-        if ([low containsString:kw.lowercaseString]) {
-            return YES;
-        }
-    }
-    return NO;
-}
+- (void)setupGesture {
+    UIWindow *keyWindow = [self getKeyWindow];
+    if (!keyWindow) return;
 
-static BOOL ttvnViewHasClutterOrAdText(UIView *view, BOOL checkAds, BOOL checkClutter) {
-    if (!view) return NO;
-
-    NSArray<NSString *> *adWords = @[
-        @"sponsored", @"quảng cáo", @"tài trợ", @"ad ", @" ads", @"promoted"
-    ];
-    NSArray<NSString *> *clutterWords = @[
-        @"tiktok shop", @"shop", @"gợi ý", @"khám phá"
-    ];
-
-    if ([view isKindOfClass:[UILabel class]]) {
-        NSString *t = ((UILabel *)view).text ?: ((UILabel *)view).attributedText.string;
-        if (checkAds && ttvnStringMatchesAny(t, adWords)) return YES;
-        if (checkClutter && ttvnStringMatchesAny(t, clutterWords)) return YES;
-    } else if ([view isKindOfClass:[UIButton class]]) {
-        NSString *bt = [((UIButton *)view) titleForState:UIControlStateNormal];
-        if (checkAds && ttvnStringMatchesAny(bt, adWords)) return YES;
-        if (checkClutter && ttvnStringMatchesAny(bt, clutterWords)) return YES;
-    }
-
-    for (UIView *sub in view.subviews) {
-        if (ttvnViewHasClutterOrAdText(sub, checkAds, checkClutter)) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-static void ttvnSafeHookVoidSelectorIfExists(Class cls, SEL sel, IMP replacement) {
-    if (!cls || !sel || !replacement) return;
-    Method m = class_getInstanceMethod(cls, sel);
-    if (m) {
-        method_setImplementation(m, replacement);
-    }
-}
-
-static void ttvnInstallFeatureHooks(void) {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        NSArray<NSString *> *ghostSelectors = @[
-            @"sendReadReceipt",
-            @"sendReadReceiptWithConversationId:",
-            @"markMessageAsRead:",
-            @"reportOnlineStatus:",
-            @"sendTypingStatus:"
-        ];
-        for (NSString *selName in ghostSelectors) {
-            SEL sel = NSSelectorFromString(selName);
-            unsigned int count = 0;
-            Class *classes = objc_copyClassList(&count);
-            for (unsigned int i = 0; i < count; i++) {
-                Class c = classes[i];
-                if (class_getInstanceMethod(c, sel)) {
-                    IMP blockImp = imp_implementationWithBlock(^(__unused id _self) {
-                        if (ttvnBoolPref(kTTVNEnabledKey, YES) && ttvnBoolPref(kTTVNGhostKey, NO)) {
-                            return;
-                        }
-                    });
-                    ttvnSafeHookVoidSelectorIfExists(c, sel, blockImp);
-                }
-            }
-            if (classes) free(classes);
-        }
-
-        NSArray<NSString *> *streakResetSelectors = @[
-            @"resetStreak",
-            @"clearStreak",
-            @"expireStreak"
-        ];
-        for (NSString *selName in streakResetSelectors) {
-            SEL sel = NSSelectorFromString(selName);
-            unsigned int count = 0;
-            Class *classes = objc_copyClassList(&count);
-            for (unsigned int i = 0; i < count; i++) {
-                Class c = classes[i];
-                if (class_getInstanceMethod(c, sel)) {
-                    IMP protectImp = imp_implementationWithBlock(^(__unused id _self) {
-                        if (ttvnBoolPref(kTTVNEnabledKey, YES) && ttvnBoolPref(kTTVNStreakKey, YES)) {
-                            return;
-                        }
-                    });
-                    ttvnSafeHookVoidSelectorIfExists(c, sel, protectImp);
-                }
-            }
-            if (classes) free(classes);
-        }
-    });
-}
-
-@interface TTVNControlViewController : UIViewController <UITableViewDataSource, UITableViewDelegate>
-@property (nonatomic, strong) UITableView *tableView;
-@property (nonatomic, strong) NSArray<NSDictionary *> *sections;
-@end
-
-@implementation TTVNControlViewController
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.04f green:0.04f blue:0.06f alpha:1.0f];
-    [self reloadItems];
-    [self buildLayout];
-}
-
-- (void)reloadItems {
-    BOOL onMain   = ttvnBoolPref(kTTVNEnabledKey, YES);
-    BOOL onNoAds  = ttvnBoolPref(kTTVNNoAdsKey, YES);
-    BOOL onOledUI = ttvnBoolPref(kTTVNOledUIKey, NO);
-    BOOL onOledKb = ttvnBoolPref(kTTVNOledKeyboardKey, NO);
-    BOOL onHideCl = ttvnBoolPref(kTTVNHideClutterKey, NO);
-    BOOL onStreak = ttvnBoolPref(kTTVNStreakKey, YES);
-    BOOL onGhost  = ttvnBoolPref(kTTVNGhostKey, NO);
-    NSString *fontName = ttvnFontModeName(ttvnFontMode());
-
-    self.sections = @[
-        @{
-            @"title": @"MEDIA, THÔNG TIN & DỌN RÁC",
-            @"rows": @[
-                @{ @"id": @"dl_video", @"name": @"Tải video không quảng cáo", @"badge": @"MP4" },
-                @{ @"id": @"dl_mp3",   @"name": @"Tải MP3 / Âm thanh",        @"badge": @"M4A" },
-                @{ @"id": @"info",     @"name": @"Sao chép & Chi tiết video", @"badge": @"Copy" },
-                @{ @"id": @"clean",    @"name": @"Dọn dẹp rác & cache",       @"badge": @"Dọn" }
-            ]
-        },
-        @{
-            @"title": @"TRẢI NGHIỆM, GIAO DIỆN & FONT",
-            @"rows": @[
-                @{ @"id": @"noads",   @"name": @"Loại bỏ quảng cáo", @"badge": onNoAds ? @"BẬT" : @"TẮT" },
-                @{ @"id": @"oled_ui", @"name": @"Giao diện OLED đen thuần",  @"badge": onOledUI ? @"BẬT" : @"TẮT" },
-                @{ @"id": @"oled_kb", @"name": @"Bàn phím OLED",         @"badge": onOledKb ? @"BẬT" : @"TẮT" },
-                @{ @"id": @"clutter", @"name": @"Ẩn mục không liên quan",    @"badge": onHideCl ? @"ẨN" : @"HIỆN" },
-                @{ @"id": @"font",    @"name": @"Custom Font chữ",           @"badge": fontName }
-            ]
-        },
-        @{
-            @"title": @"CHUỖI TƯƠNG TÁC & GHOST MODE",
-            @"rows": @[
-                @{ @"id": @"streak", @"name": @"Chuỗi TikTok & nhắn tin", @"badge": onStreak ? @"BẬT" : @"TẮT" },
-                @{ @"id": @"ghost",  @"name": @"GhostMode",                 @"badge": onGhost ? @"BẬT" : @"TẮT" },
-                @{ @"id": @"master", @"name": @"Công tắc tổng Dylib",       @"badge": onMain ? @"BẬT" : @"TẮT" }
-            ]
-        }
-    ];
-    [self.tableView reloadData];
-}
-
-- (void)buildLayout {
-    UIView *topBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 64)];
-    topBar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    topBar.backgroundColor = [UIColor colorWithRed:0.09f green:0.09f blue:0.13f alpha:1.0f];
-
-    UILabel *titleLbl = [[UILabel alloc] initWithFrame:CGRectMake(18, 18, self.view.bounds.size.width - 100, 28)];
-    titleLbl.text = @"TikTok VN • Bảng Điều Khiển";
-    titleLbl.textColor = [UIColor whiteColor];
-    titleLbl.font = [UIFont boldSystemFontOfSize:17];
-    [topBar addSubview:titleLbl];
-
-    UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    closeBtn.frame = CGRectMake(self.view.bounds.size.width - 78, 18, 62, 28);
-    closeBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    closeBtn.backgroundColor = [UIColor colorWithRed:0.95f green:0.22f blue:0.42f alpha:0.22f];
-    closeBtn.layer.cornerRadius = 8.0f;
-    closeBtn.tintColor = [UIColor colorWithRed:1.0f green:0.35f blue:0.55f alpha:1.0f];
-    closeBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    [closeBtn setTitle:@"Đóng" forState:UIControlStateNormal];
-    [closeBtn addTarget:self action:@selector(closePanel) forControlEvents:UIControlEventTouchUpInside];
-    [topBar addSubview:closeBtn];
-
-    [self.view addSubview:topBar];
-
-    self.tableView = [[UITableView alloc] initWithFrame:CGRectMake(0, 64, self.view.bounds.size.width, self.view.bounds.size.height - 64)
-                                                  style:UITableViewStyleInsetGrouped];
-    self.tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.tableView.backgroundColor = [UIColor clearColor];
-    self.tableView.separatorColor = [UIColor colorWithWhite:1.0f alpha:0.08f];
-    self.tableView.dataSource = self;
-    self.tableView.delegate = self;
-    [self.view addSubview:self.tableView];
-}
-
-- (void)closePanel {
-    [self dismissViewControllerAnimated:YES completion:nil];
-}
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return self.sections.count;
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return self.sections[section][@"title"];
-}
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return [self.sections[section][@"rows"] count];
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    static NSString *cellId = @"TTVNCardCell";
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
-    if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:cellId];
-        cell.backgroundColor = [UIColor colorWithRed:0.11f green:0.11f blue:0.15f alpha:1.0f];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.textColor = [UIColor whiteColor];
-        cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
-    }
-
-    NSDictionary *row = self.sections[indexPath.section][@"rows"][indexPath.row];
-    NSString *badge = row[@"badge"];
-    cell.textLabel.text = row[@"name"];
-    cell.detailTextLabel.text = badge;
-
-    if ([badge isEqualToString:@"BẬT"] || [badge isEqualToString:@"ẨN"]) {
-        cell.detailTextLabel.textColor = [UIColor colorWithRed:0.20f green:0.90f blue:0.55f alpha:1.0f];
-    } else if ([badge isEqualToString:@"TẮT"] || [badge isEqualToString:@"HIỆN"]) {
-        cell.detailTextLabel.textColor = [UIColor colorWithWhite:0.55f alpha:1.0f];
-    } else {
-        cell.detailTextLabel.textColor = [UIColor colorWithRed:0.25f green:0.82f blue:1.0f alpha:1.0f];
-    }
-    return cell;
-}
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    NSString *rowId = self.sections[indexPath.section][@"rows"][indexPath.row][@"id"];
-
-    if ([rowId isEqualToString:@"dl_video"]) {
-        ttvnDownloadMedia(NO);
-    } else if ([rowId isEqualToString:@"dl_mp3"]) {
-        ttvnDownloadMedia(YES);
-    } else if ([rowId isEqualToString:@"info"]) {
-        ttvnShowVideoInfoAndCopy();
-    } else if ([rowId isEqualToString:@"clean"]) {
-        ttvnRunJunkCleaner();
-    } else if ([rowId isEqualToString:@"noads"]) {
-        ttvnSetBoolPref(kTTVNNoAdsKey, !ttvnBoolPref(kTTVNNoAdsKey, YES));
-    } else if ([rowId isEqualToString:@"oled_ui"]) {
-        ttvnSetBoolPref(kTTVNOledUIKey, !ttvnBoolPref(kTTVNOledUIKey, NO));
-        [ttvnKeyWindow() setNeedsLayout];
-    } else if ([rowId isEqualToString:@"oled_kb"]) {
-        ttvnSetBoolPref(kTTVNOledKeyboardKey, !ttvnBoolPref(kTTVNOledKeyboardKey, NO));
-    } else if ([rowId isEqualToString:@"clutter"]) {
-        ttvnSetBoolPref(kTTVNHideClutterKey, !ttvnBoolPref(kTTVNHideClutterKey, NO));
-    } else if ([rowId isEqualToString:@"streak"]) {
-        ttvnSetBoolPref(kTTVNStreakKey, !ttvnBoolPref(kTTVNStreakKey, YES));
-    } else if ([rowId isEqualToString:@"ghost"]) {
-        ttvnSetBoolPref(kTTVNGhostKey, !ttvnBoolPref(kTTVNGhostKey, NO));
-    } else if ([rowId isEqualToString:@"master"]) {
-        ttvnSetBoolPref(kTTVNEnabledKey, !ttvnBoolPref(kTTVNEnabledKey, YES));
-    } else if ([rowId isEqualToString:@"font"]) {
-        NSInteger nextMode = (ttvnFontMode() + 1) % 4;
-        ttvnSetFontMode(nextMode);
-        [ttvnKeyWindow() setNeedsLayout];
-    }
-
-    [self reloadItems];
-}
-
-@end
-
-@interface TTVNBridge : NSObject
-+ (void)openControlPanel;
-@end
-
-@implementation TTVNBridge
-+ (void)openControlPanel {
-    UIViewController *host = ttvnTopVC();
-    if (!host) return;
-    TTVNControlViewController *panel = [[TTVNControlViewController alloc] init];
-    if (ttvnIsAtLeastIOS(15, 0)) {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunguarded-availability-new"
-        panel.modalPresentationStyle = UIModalPresentationPageSheet;
-#pragma clang diagnostic pop
-    } else {
-        panel.modalPresentationStyle = UIModalPresentationFormSheet;
-    }
-    [host presentViewController:panel animated:YES completion:nil];
-}
-@end
-
-%hook UIView
-- (void)layoutSubviews {
-    %orig;
-    if (!ttvnBoolPref(kTTVNEnabledKey, YES)) return;
-    ttvnInstallFeatureHooks();
-
-    BOOL noAds = ttvnBoolPref(kTTVNNoAdsKey, YES);
-    BOOL hideClutter = ttvnBoolPref(kTTVNHideClutterKey, NO);
-
-    if ((noAds || hideClutter) && self.bounds.size.height > 0 && self.bounds.size.height < 140) {
-        if (ttvnViewHasClutterOrAdText(self, noAds, hideClutter)) {
-            self.hidden = YES;
-        }
-    }
-}
-
-- (void)setBackgroundColor:(UIColor *)backgroundColor {
-    if (ttvnBoolPref(kTTVNEnabledKey, YES) && ttvnBoolPref(kTTVNOledUIKey, NO) && backgroundColor) {
-        CGFloat w = 0, a = 0;
-        if ([backgroundColor getWhite:&w alpha:&a] && w > 0.85f && a > 0.5f) {
-            %orig([UIColor blackColor]);
+    for (UIGestureRecognizer *gr in keyWindow.gestureRecognizers) {
+        if ([gr.name isEqualToString:@"TikTokCleanerGesture"]) {
             return;
         }
     }
-    %orig(backgroundColor);
-}
-%end
 
-%hook UILabel
-- (void)setFont:(UIFont *)font {
-    %orig(ttvnMapFont(font));
+    UILongPressGestureRecognizer *twoFingerPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleGesture:)];
+    twoFingerPress.name = @"TikTokCleanerGesture";
+    twoFingerPress.numberOfTouchesRequired = 2;
+    twoFingerPress.minimumPressDuration = 1.0;
+    [keyWindow addGestureRecognizer:twoFingerPress];
 }
-%end
 
-%hook UITextView
-- (void)setFont:(UIFont *)font {
-    %orig(ttvnMapFont(font));
-}
-- (void)layoutSubviews {
-    %orig;
-    if (ttvnBoolPref(kTTVNEnabledKey, YES) && ttvnBoolPref(kTTVNOledKeyboardKey, NO)) {
-        self.keyboardAppearance = UIKeyboardAppearanceDark;
+- (void)handleGesture:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+        [haptic impactOccurred];
+        [self showCleanerMenu];
     }
 }
-%end
 
-%hook UITextField
-- (void)layoutSubviews {
-    %orig;
-    if (ttvnBoolPref(kTTVNEnabledKey, YES) && ttvnBoolPref(kTTVNOledKeyboardKey, NO)) {
-        self.keyboardAppearance = UIKeyboardAppearanceDark;
+- (UIWindow *)getKeyWindow {
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+            for (UIWindow *window in windowScene.windows) {
+                if (window.isKeyWindow) {
+                    return window;
+                }
+            }
+        }
     }
+    return nil;
 }
-%end
+
+- (void)showCleanerMenu {
+    UIWindow *keyWindow = [self getKeyWindow];
+    if (!keyWindow) return;
+
+    // Tránh mở chồng nhiều menu cùng lúc
+    for (UIView *subview in keyWindow.subviews) {
+        if ([subview isKindOfClass:[TikTokCleanerMenuView class]]) {
+            return;
+        }
+    }
+
+    unsigned long long cachesBytes = [self sizeOfDirectory:[self cachesPath]];
+    unsigned long long gurdBytes = [self sizeOfDirectory:[self gurdCachePath]];
+    unsigned long long tmpBytes = [self sizeOfDirectory:[self tmpPath]];
+    unsigned long long totalBytes = cachesBytes + gurdBytes + tmpBytes;
+
+    TikTokCleanerMenuView *menuView = [[TikTokCleanerMenuView alloc] initWithFrame:keyWindow.bounds
+                                                                         totalSize:totalBytes
+                                                                        cachesSize:cachesBytes
+                                                                          gurdSize:gurdBytes
+                                                                           tmpSize:tmpBytes];
+    menuView.onCleanTapped = ^{
+        [self cleanJunkFiles];
+        UIImpactFeedbackGenerator *successHaptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy];
+        [successHaptic impactOccurred];
+    };
+
+    menuView.onRestartTapped = ^{
+        exit(0);
+    };
+
+    [keyWindow addSubview:menuView];
+}
+
+@end
+
+%ctor {
+    %init;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        TikTokCleaner *cleaner = [TikTokCleaner sharedInstance];
+        [cleaner setupGesture];
+        [cleaner checkAndAutoClean];
+    });
+}

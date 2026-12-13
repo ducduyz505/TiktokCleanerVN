@@ -1,104 +1,29 @@
-name: Build TikTokVN Tweak
+name: Build TikTokCleaner Dylib
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Setup Theos
+        uses: Theos/setup-theos@v1
+
+      - name: Build Tweak
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot lld llvm clang git curl zip unzip perl make python3 xz-utils zstd
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          mkdir -p output
+          find .theos -name "*.dylib" -exec cp {} output/ \;
 
-      - name: Setup Theos and Darwin/iOS toolchain
-        run: |
-          THEOS="$HOME/theos"
-          export THEOS
-          git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/toolchain/linux/iphone/bin"
-
-          ln -sf "$(command -v clang)"   "$THEOS/toolchain/linux/iphone/bin/clang"
-          ln -sf "$(command -v clang++)" "$THEOS/toolchain/linux/iphone/bin/clang++"
-          ln -sf "$(command -v ar)"      "$THEOS/toolchain/linux/iphone/bin/ar"
-
-          printf '%s\n' \
-            '#!/usr/bin/env bash' \
-            'args=()' \
-            'has_arch=0' \
-            'has_plat=0' \
-            'for a in "$@"; do' \
-            '  [ "$a" = "-arch" ] && has_arch=1' \
-            '  [ "$a" = "-platform_version" ] && has_plat=1' \
-            '  args+=("$a")' \
-            'done' \
-            '[ "$has_arch" -eq 0 ] && args+=("-arch" "arm64")' \
-            '[ "$has_plat" -eq 0 ] && args+=("-platform_version" "ios" "12.0" "16.0")' \
-            'exec ld.lld -flavor darwin "${args[@]}"' \
-            > "$THEOS/toolchain/linux/iphone/bin/ld"
-          chmod +x "$THEOS/toolchain/linux/iphone/bin/ld"
-
-          if command -v llvm-strip >/dev/null 2>&1; then
-            printf '%s\n' '#!/usr/bin/env bash' 'exec llvm-strip "$@"' > "$THEOS/toolchain/linux/iphone/bin/strip"
-          else
-            printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$THEOS/toolchain/linux/iphone/bin/strip"
-          fi
-          chmod +x "$THEOS/toolchain/linux/iphone/bin/strip"
-
-          if ! command -v ldid >/dev/null 2>&1; then
-            printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$THEOS/toolchain/linux/iphone/bin/ldid"
-            chmod +x "$THEOS/toolchain/linux/iphone/bin/ldid"
-          fi
-
-          curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
-          cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
-
-      - name: Ensure TikTokVN.plist and control exist
-        run: |
-          if [ ! -f "TikTokVN.plist" ] && [ ! -f "Filter.plist" ]; then
-            cat <<'EOF' > TikTokVN.plist
-          {
-            Filter = {
-              Bundles = (
-                "com.zhiliaoapp.musically",
-                "com.ss.iphone.ugc.Aweme"
-              );
-            };
-          }
-          EOF
-          fi
-
-          if [ ! -f "control" ]; then
-            cat <<'EOF' > control
-          Package: com.ducduyz505.tiktokvn
-          Name: TikTokVN
-          Version: 1.0.0
-          Architecture: iphoneos-arm64
-          Description: TikTokVN tweak
-          Maintainer: ducduyz505
-          Author: ducduyz505
-          Section: Tweaks
-          EOF
-          elif ! grep -qE '^Package:' control; then
-            sed -i '1i Package: com.ducduyz505.tiktokvn' control
-          fi
-
-      - name: Build tweak package
-        run: |
-          THEOS="$HOME/theos"
-          export THEOS
-          make package FINALPACKAGE=1
-          mkdir -p dist-dylib
-          find .theos/obj -name "*.dylib" -exec cp -f {} dist-dylib/ \;
-
-      - name: Upload dylib and deb artifacts
+      - name: Upload Dylib Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TikTokVN-dylib
-          path: dist-dylib/*.dylib
+          name: TikTokCleaner-dylib
+          path: output/TikTokCleaner.dylib
