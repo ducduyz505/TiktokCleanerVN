@@ -135,40 +135,4 @@ static void TTCScrollToNextVideoIfEnabled(void) {
         CGFloat pageH = CGRectGetHeight(feed.bounds);
         if (pageH <= 0) return;
 
-        CGFloat nextY = feed.contentOffset.y + pageH;
-        CGFloat maxY = MAX(0, feed.contentSize.height - pageH);
-        if (nextY <= maxY + 5.0) {
-            [feed setContentOffset:CGPointMake(feed.contentOffset.x, nextY) animated:YES];
-        }
-    });
-}
-
-@interface TTCPlaybackObserver : NSObject
-+ (instancetype)shared;
-- (void)startObserving;
-- (void)handleVideoEnded:(NSNotification *)note {
-    (void)note;
-    TTCScrollToNextVideoIfEnabled();
-};
-@end
-
-@implementation TTCPlaybackObserver
-
-+ (instancetype)shared {
-    static TTCPlaybackObserver *obs = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        obs = [[TTCPlaybackObserver alloc] init];
-        [obs startObserving];
-    });
-    return obs;
-}
-
-- (void)startObserving {
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(handleVideoEnded:)
-                                                 name:@"AVPlayerItemDidPlayToEndTimeNotification"
-                                               object:nil];
-}
-
-- (void)handleVideoEnded:(NSNotification *)
+        CGFloat nextY = feed.contentOffset.
