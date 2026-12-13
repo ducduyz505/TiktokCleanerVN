@@ -1,4 +1,4 @@
-﻿name: Build TikTokVN Tweak
+name: Build TikTokVN Tweak
 
 on:
   push:
@@ -12,57 +12,47 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential fakeroot lld clang git curl zip unzip perl make python3 xz-utils zstd
 
-      - name: Setup Theos, Toolchain & iOS SDK
+      - name: Setup Theos and Darwin/iOS toolchain
         run: |
-          export THEOS=$HOME/theos
-          git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/toolchain/linux/iphone/bin"
+          export THEOS=\C:\Users\duy/theos
+          git clone --recursive https://github.com/theos/theos.git "\"
+          mkdir -p "\/toolchain/linux/iphone/bin"
 
-          TC_URL=$(curl -sL "https://api.github.com/repos/sbingner/llvm-project/releases?per_page=10" \
-            | grep -oE 'https://[^"]*(linux|ubuntu|x86_64)[^"]*\.(tar\.(xz|zst|gz|bz2)|zip)' \
-            | head -n 1 || true)
+          ln -sf "\"   "\/toolchain/linux/iphone/bin/clang"
+          ln -sf "\" "\/toolchain/linux/iphone/bin/clang++"
+          ln -sf "\"      "\/toolchain/linux/iphone/bin/ar"
 
-          if [ -n "$TC_URL" ]; then
-            echo "Downloading toolchain: $TC_URL"
-            curl -sL "$TC_URL" -o /tmp/tc.pkg
-            mkdir -p /tmp/tc_out
-            if [[ "$TC_URL" == *.zip ]]; then
-              unzip -q /tmp/tc.pkg -d /tmp/tc_out
-            elif [[ "$TC_URL" == *.tar.zst ]]; then
-              tar --zstd -xf /tmp/tc.pkg -C /tmp/tc_out
-            else
-              tar -xf /tmp/tc.pkg -C /tmp/tc_out
-            fi
-            FOUND_CLANG=$(find /tmp/tc_out -name "clang++" -type f | head -n 1 || true)
-            if [ -n "$FOUND_CLANG" ]; then
-              TC_ROOT=$(dirname "$(dirname "$FOUND_CLANG")")
-              cp -rn "$TC_ROOT"/* "$THEOS/toolchain/linux/iphone/" 2>/dev/null || true
-            fi
+          # Wrapper ld cho ld.lld chạy theo flavor darwin (Mach-O) thay vì ELF Linux
+          cat <<'EOF' > "\/toolchain/linux/iphone/bin/ld"
+          #!/usr/bin/env bash
+          exec ld.lld -flavor darwin "\$@"
+          EOF
+          chmod +x "\/toolchain/linux/iphone/bin/ld"
+
+          # Wrapper ldid tối thiểu nếu gói .deb yêu cầu bước sign/package
+          if ! command -v ldid >/dev/null 2>&1; then
+            cat <<'EOF' > "\/toolchain/linux/iphone/bin/ldid"
+            #!/usr/bin/env bash
+            exit 0
+            EOF
+            chmod +x "\/toolchain/linux/iphone/bin/ldid"
           fi
 
-          # Đảm bảo luôn có clang, clang++, ld và ldid/ar tối thiểu để không lỗi thiếu binary
-          ln -sf "$(command -v clang)"   "$THEOS/toolchain/linux/iphone/bin/clang"
-          ln -sf "$(command -v clang++)" "$THEOS/toolchain/linux/iphone/bin/clang++"
-          ln -sf "$(command -v ld.lld)"  "$THEOS/toolchain/linux/iphone/bin/ld"
-          ln -sf "$(command -v ar)"      "$THEOS/toolchain/linux/iphone/bin/ar"
-
           curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
-          cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
+          cp -r /tmp/sdks-master/*.sdk "\/sdks/"
 
-      - name: Build package
+      - name: Build tweak package
         run: |
-          export THEOS=$HOME/theos
+          export THEOS=\C:\Users\duy/theos
           make package FINALPACKAGE=1
 
-      - name: Upload deb & dylib artifacts
+      - name: Upload deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TikTokVN-build
-          path: |
-            packages/*.deb
-            .theos/obj/*.dylib
+          name: TikTokVN-deb
+          path: packages/*.deb
