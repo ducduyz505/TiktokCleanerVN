@@ -1,6 +1,6 @@
 #import <UIKit/UIKit.h>
-#import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 static NSString * const kTTVNEnabledKey      = @"TTVN_Enabled";
 static NSString * const kTTVNNoAdsKey        = @"TTVN_NoAds";
@@ -106,7 +106,7 @@ static UIFont *ttvnMapFont(UIFont *orig) {
     CGFloat size = orig.pointSize > 0 ? orig.pointSize : 14.0f;
     if (mode == 1) {
         UIFont *f = [UIFont fontWithName:@"AvenirNext-Medium" size:size];
-        return f ?: [UIFont fontWithName:@"AvenirNext-Regular" size:size] ?: orig;
+        return f ?: ([UIFont fontWithName:@"AvenirNext-Regular" size:size] ?: orig);
     } else if (mode == 2) {
         UIFont *f = [UIFont fontWithName:@"Menlo-Regular" size:size];
         return f ?: [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
@@ -163,15 +163,12 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ttvnJunkTargets(void) {
 
     NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject];
     addTarget(@"Library/Caches", caches);
-
-    NSString *nsTmp = NSTemporaryDirectory();
-    addTarget(@"tmp", nsTmp);
+    addTarget(@"tmp", NSTemporaryDirectory());
 
     NSString *home = NSHomeDirectory();
     if (home.length > 0) {
         addTarget(@"tmp (sandbox)", [home stringByAppendingPathComponent:@"tmp"]);
     }
-
     return targets;
 }
 
@@ -263,34 +260,45 @@ static void ttvnCollectScreenText(UIView *view, NSMutableArray<NSString *> *list
     }
 }
 
-static NSURL *ttvnFindMediaURLInObject(id obj) {
+static NSURL *ttvnExtractURLFromCandidate(id obj) {
     if (!obj) return nil;
+    if ([obj isKindOfClass:[NSURL class]]) {
+        NSURL *u = (NSURL *)obj;
+        if (u.scheme.length > 0 && u.host.length > 0) return u;
+    } else if ([obj isKindOfClass:[NSString class]]) {
+        NSString *s = (NSString *)obj;
+        if ([s hasPrefix:@"http://"] || [s hasPrefix:@"https://"]) {
+            return [NSURL URLWithString:s];
+        }
+    }
+    return nil;
+}
 
-    if ([obj isKindOfClass:[AVPlayer class]]) {
-        AVPlayerItem *item = [(AVPlayer *)obj currentItem];
-        if ([item.asset isKindOfClass:[AVURLAsset class]]) {
-            return [(AVURLAsset *)item.asset URL];
+static NSURL *ttvnFindMediaURLInObject(id obj, NSMutableSet *visited) {
+    if (!obj || [visited containsObject:@((uintptr_t)(__bridge void *)obj)]) return nil;
+    [visited addObject:@((uintptr_t)(__bridge void *)obj)];
+
+    NSURL *direct = ttvnExtractURLFromCandidate(obj);
+    if (direct) {
+        NSString *low = direct.absoluteString.lowercaseString;
+        if ([low containsString:@".mp4"] || [low containsString:@".m4a"] ||
+            [low containsString:@".mp3"] || [low containsString:@"video"] ||
+            [low containsString:@"play"] || [low containsString:@"aweme"]) {
+            return direct;
         }
-    } else if ([obj isKindOfClass:[AVPlayerItem class]]) {
-        AVAsset *asset = [(AVPlayerItem *)obj asset];
-        if ([asset isKindOfClass:[AVURLAsset class]]) {
-            return [(AVURLAsset *)asset URL];
-        }
-    } else if ([obj isKindOfClass:[AVURLAsset class]]) {
-        return [(AVURLAsset *)obj URL];
     }
 
     NSArray<NSString *> *getters = @[
-        @"player", @"playerController", @"videoPlayer", @"avPlayer",
-        @"currentItem", @"playerItem", @"asset", @"urlAsset"
+        @"URL", @"url", @"asset", @"urlAsset", @"currentItem", @"playerItem",
+        @"player", @"playerController", @"videoPlayer", @"avPlayer"
     ];
     for (NSString *name in getters) {
         SEL sel = NSSelectorFromString(name);
         if ([obj respondsToSelector:sel]) {
             @try {
-                id next = [obj performSelector:sel];
+                id next = ((id (*)(id, SEL))objc_msgSend)(obj, sel);
                 if (next && next != obj) {
-                    NSURL *found = ttvnFindMediaURLInObject(next);
+                    NSURL *found = ttvnFindMediaURLInObject(next, visited);
                     if (found) return found;
                 }
             } @catch (__unused NSException *ex) {
@@ -302,7 +310,8 @@ static NSURL *ttvnFindMediaURLInObject(id obj) {
 
 static void ttvnCollectMediaURLs(UIView *view, NSMutableArray<NSURL *> *urls, NSMutableSet<NSString *> *seen) {
     if (!view) return;
-    NSURL *u = ttvnFindMediaURLInObject(view);
+    NSMutableSet *visited = [NSMutableSet set];
+    NSURL *u = ttvnFindMediaURLInObject(view, visited);
     if (u && u.absoluteString.length > 0 && ![seen containsObject:u.absoluteString]) {
         [seen addObject:u.absoluteString];
         [urls addObject:u];
@@ -352,7 +361,7 @@ static void ttvnDownloadMedia(BOOL audioOnly) {
     NSURL *target = urls.firstObject;
     if (!target) {
         ttvnShowModal(audioOnly ? @"Tải MP3 / Âm thanh" : @"Tải video không QC",
-                      @"Không thấy URL AVURLAsset trực tiếp trên khung phát hiện tại. Hãy bấm 'Sao chép & Chi tiết video' để kiểm tra luồng và nội dung đang hiển thị.",
+                      @"Không tìm thấy URL luồng phát trực tiếp trên khung hiện tại. Bấm 'Sao chép & Chi tiết video' để kiểm tra dữ liệu đang hiển thị.",
                       NO);
         return;
     }
