@@ -16,7 +16,7 @@ jobs:
       - name: Install Dependencies & Fix Legacy Libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot git perl unzip curl xz-utils libncurses6 libxml2
+          sudo apt-get install -y fakeroot git perl unzip curl xz-utils libncurses6
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
           LIBXML_PATH=$(find /usr/lib/x86_64-linux-gnu -name "libxml2.so.*" | head -n 1)
           sudo ln -sf "$LIBXML_PATH" /usr/lib/x86_64-linux-gnu/libxml2.so.2
