@@ -15,12 +15,33 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot lld clang git curl zip unzip perl make python3 xz-utils
+          sudo apt-get install -y build-essential fakeroot lld clang git curl zip unzip perl make python3 xz-utils zstd
 
-      - name: Setup Theos & iOS SDK
+      - name: Setup Theos, Toolchain & iOS SDK
         run: |
           export THEOS=$HOME/theos
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain/linux/iphone"
+          TOOLCHAIN_URL=$(curl -sL https://api.github.com/repos/theos/toolchain/releases/latest | grep -oE 'https://[^"]*linux[^"]*\.(tar\.(xz|zst|gz)|zip)' | head -n 1)
+          if [ -z "$TOOLCHAIN_URL" ]; then
+            TOOLCHAIN_URL=$(curl -sL https://api.github.com/repos/theos/toolchain/releases | grep -oE 'https://[^"]*linux[^"]*\.(tar\.(xz|zst|gz)|zip)' | head -n 1)
+          fi
+          echo "Downloading toolchain: $TOOLCHAIN_URL"
+          curl -sL "$TOOLCHAIN_URL" -o /tmp/toolchain.pkg
+          if [[ "$TOOLCHAIN_URL" == *.zip ]]; then
+            unzip -q /tmp/toolchain.pkg -d /tmp/tc_extract
+          elif [[ "$TOOLCHAIN_URL" == *.tar.zst ]]; then
+            mkdir -p /tmp/tc_extract && tar --zstd -xf /tmp/toolchain.pkg -C /tmp/tc_extract
+          else
+            mkdir -p /tmp/tc_extract && tar -xf /tmp/toolchain.pkg -C /tmp/tc_extract
+          fi
+          if [ -d "/tmp/tc_extract/iphone/bin" ]; then
+            mv /tmp/tc_extract/iphone/* "$THEOS/toolchain/linux/iphone/"
+          else
+            FOUND_BIN=$(find /tmp/tc_extract -name "clang++" -type f | head -n 1)
+            TC_ROOT=$(dirname "$(dirname "$FOUND_BIN")")
+            mv "$TC_ROOT"/* "$THEOS/toolchain/linux/iphone/"
+          fi
           curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
           cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
 
