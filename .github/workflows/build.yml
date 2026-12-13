@@ -15,20 +15,24 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot lld clang git curl zip unzip perl make python3
+          sudo apt-get install -y build-essential fakeroot lld clang git curl zip unzip perl make python3 xz-utils
 
-      - name: Setup Theos
+      - name: Setup Theos & iOS SDK
         run: |
           export THEOS=$HOME/theos
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
+          cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
 
       - name: Build package
         run: |
           export THEOS=$HOME/theos
           make package FINALPACKAGE=1
 
-      - name: Upload deb artifact
+      - name: Upload deb & dylib artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TikTokVN-deb
-          path: packages/*.deb
+          name: TikTokVN-build
+          path: |
+            packages/*.deb
+            .theos/obj/*.dylib
