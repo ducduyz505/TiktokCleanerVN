@@ -113,7 +113,6 @@ static void TTCSetBool(NSString *key, BOOL value) {
         if ([g.name isEqualToString:@"TTC_3FingerHold"]) return;
     }
     UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(onHold:)];
-    longPressSetup:;
     lp.numberOfTouchesRequired = 3;
     lp.minimumPressDuration = 0.6;
     lp.name = @"TTC_3FingerHold";
@@ -157,8 +156,6 @@ static void TTCSetBool(NSString *key, BOOL value) {
 // ============================================================================
 // 4. LOGOS HOOKS (GẮN CỬ CHỈ, CHÈN MENU CÀI ĐẶT & CHỨC NĂNG TIKTOK)
 // ============================================================================
-
-// Gắn cử chỉ chạm giữ 3 ngón tay vào cửa sổ chính
 %hook UIWindow
 - (void)makeKeyAndVisible {
     %orig;
@@ -166,7 +163,6 @@ static void TTCSetBool(NSString *key, BOOL value) {
 }
 %end
 
-// Chèn mục TikTokCleaner lên đầu trang Cài đặt & quyền riêng tư của TikTok
 %hook AWESettingBaseViewController
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -203,7 +199,6 @@ static void TTCSetBool(NSString *key, BOOL value) {
 
 %end
 
-// Chặn quảng cáo & Mở khóa tải video
 %hook AWEAwemeModel
 
 - (BOOL)isAds {
