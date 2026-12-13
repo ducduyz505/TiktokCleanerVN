@@ -89,12 +89,13 @@ static void TTCSetBool(NSString *key, BOOL value) {
 @end
 
 // ============================================================================
-// 3. BỘ MỞ MENU & CỬ CHỈ 3 NGÓN TAY
+// 3. BỘ MỞ MENU & CỬ CHỈ TRÊN MỌI CỬA SỔ
 // ============================================================================
 @interface TTCBridge : NSObject
 + (instancetype)shared;
 - (void)openMenu;
-- (void)attachThreeFingerGesture:(UIWindow *)window;
+- (void)attachGesturesToWindow:(UIWindow *)window;
+- (void)scanAllWindows;
 @end
 
 @implementation TTCBridge
@@ -108,16 +109,33 @@ static void TTCSetBool(NSString *key, BOOL value) {
     return inst;
 }
 
-- (void)attachThreeFingerGesture:(UIWindow *)window {
+- (void)attachGesturesToWindow:(UIWindow *)window {
     if (!window) return;
+    BOOL has3Finger = NO;
     for (UIGestureRecognizer *g in window.gestureRecognizers) {
-        if ([g.name isEqualToString:@"TTC_3Finger"]) return;
+        if ([g.name isEqualToString:@"TTC_3FingerHold"]) has3Finger = YES;
     }
-    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(onGesture:)];
-    lp.numberOfTouchesRequired = 3;
-    lp.minimumPressDuration = 0.6;
-    lp.name = @"TTC_3Finger";
-    [window addGestureRecognizer:lp];
+    if (!has3Finger) {
+        UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(onGesture:)];
+        lp.numberOfTouchesRequired = 3;
+        lp.minimumPressDuration = 0.5;
+        lp.cancelsTouchesInView = NO;
+        lp.name = @"TTC_3FingerHold";
+        [window addGestureRecognizer:lp];
+    }
+}
+
+- (void)scanAllWindows {
+    for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]]) {
+            for (UIWindow *w in scene.windows) {
+                [self attachGesturesToWindow:w];
+            }
+        }
+    }
+    for (UIWindow *w in [UIApplication sharedApplication].windows) {
+        [self attachGesturesToWindow:w];
+    }
 }
 
 - (void)onGesture:(UILongPressGestureRecognizer *)g {
@@ -158,57 +176,22 @@ static void TTCSetBool(NSString *key, BOOL value) {
 @end
 
 // ============================================================================
-// 4. LOGOS HOOKS: CỬ CHỈ 3 NGÓN TAY & CHÈN MỤC CÀI ĐẶT TIKTOK
+// 4. LOGOS HOOKS: GẮN GESTURE & CHỨC NĂNG TIKTOK
 // ============================================================================
 %hook UIWindow
+
 - (void)makeKeyAndVisible {
     %orig;
-    [[TTCBridge shared] attachThreeFingerGesture:self];
-}
-%end
-
-%hook AWESettingBaseViewController
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return %orig + 1;
+    [[TTCBridge shared] attachGesturesToWindow:self];
 }
 
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 1;
-    return %orig(tableView, section - 1);
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 0) {
-        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"TTCSettingRow"];
-        if (!cell) {
-            cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"TTCSettingRow"];
-        }
-        cell.textLabel.text = @"TikTokCleaner";
-        cell.textLabel.font = [UIFont boldSystemFontOfSize:16];
-        cell.detailTextLabel.text = @"Mở cài đặt";
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        return cell;
-    }
-    NSIndexPath *shifted = [NSIndexPath indexPathForRow:indexPath.row inSection:indexPath.section - 1];
-    return %orig(tableView, shifted);
-}
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 0) {
-        [tableView deselectRowAtIndexPath:indexPath animated:YES];
-        [[TTCBridge shared] openMenu];
-        return;
-    }
-    NSIndexPath *shifted = [NSIndexPath indexPathForRow:indexPath.row inSection:indexPath.section - 1];
-    %orig(tableView, shifted);
+- (void)didAddSubview:(UIView *)subview {
+    %orig;
+    [[TTCBridge shared] attachGesturesToWindow:self];
 }
 
 %end
 
-// ============================================================================
-// 5. HOOK CHỨC NĂNG CHÍNH CỦA TIKTOK
-// ============================================================================
 %hook AWEAwemeModel
 
 - (BOOL)isAds {
@@ -223,32 +206,8 @@ static void TTCSetBool(NSString *key, BOOL value) {
 
 %end
 
-// ============================================================================
-// 6. XÁC NHẬN DYLIB ĐÃ NẠP VÀO TIẾN TRÌNH TIKTOK
-// ============================================================================
 %ctor {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        UIWindow *win = nil;
-        for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
-                for (UIWindow *w in scene.windows) {
-                    if (w.isKeyWindow) { win = w; break; }
-                }
-            }
-        }
-        if (!win && [UIApplication sharedApplication].windows.count > 0) {
-            win = [UIApplication sharedApplication].windows.firstObject;
-        }
-        UIViewController *top = win.rootViewController;
-        while (top.presentedViewController) {
-            top = top.presentedViewController;
-        }
-        if (top) {
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"TikTokCleaner"
-                                                                         message:@"Dylib đã nạp thành công vào TikTok!"
-                                                                  preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-            [top presentViewController:alert animated:YES completion:nil];
-        }
+        [[TTCBridge shared] scanAllWindows];
     });
 }
