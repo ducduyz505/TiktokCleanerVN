@@ -59,6 +59,21 @@ jobs:
           curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz | tar -xz -C /tmp
           cp -r /tmp/sdks-master/*.sdk "$THEOS/sdks/"
 
+      - name: Ensure TikTokVN.plist exists
+        run: |
+          if [ ! -f "TikTokVN.plist" ] && [ ! -f "Filter.plist" ]; then
+            cat <<'EOF' > TikTokVN.plist
+          {
+            Filter = {
+              Bundles = (
+                "com.zhiliaoapp.musically",
+                "com.ss.iphone.ugc.Aweme"
+              );
+            };
+          }
+          EOF
+          fi
+
       - name: Build tweak package
         run: |
           THEOS="$HOME/theos"
