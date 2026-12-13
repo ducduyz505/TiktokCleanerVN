@@ -28,17 +28,11 @@ jobs:
           ln -sf "$(command -v clang++)" "$THEOS/toolchain/linux/iphone/bin/clang++"
           ln -sf "$(command -v ar)"      "$THEOS/toolchain/linux/iphone/bin/ar"
 
-          cat <<'EOF' > "$THEOS/toolchain/linux/iphone/bin/ld"
-          #!/usr/bin/env bash
-          exec ld.lld -flavor darwin "$@"
-          EOF
+          printf '%s\n' '#!/usr/bin/env bash' 'exec ld.lld -flavor darwin "$@"' > "$THEOS/toolchain/linux/iphone/bin/ld"
           chmod +x "$THEOS/toolchain/linux/iphone/bin/ld"
 
           if ! command -v ldid >/dev/null 2>&1; then
-            cat <<'EOF' > "$THEOS/toolchain/linux/iphone/bin/ldid"
-            #!/usr/bin/env bash
-            exit 0
-            EOF
+            printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$THEOS/toolchain/linux/iphone/bin/ldid"
             chmod +x "$THEOS/toolchain/linux/iphone/bin/ldid"
           fi
 
