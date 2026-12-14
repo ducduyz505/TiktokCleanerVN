@@ -447,12 +447,11 @@ static void ttcScanJunkMB(double *outCacheMB, double *outTmpMB, double *outGurdM
         NSString *label = (m == cur)
             ? [NSString stringWithFormat:@"✓ %@", ttcFontModeName(m)]
             : ttcFontModeName(m);
-        __weak typeof(self) weakSelf = self;
         [sheet addAction:[UIAlertAction actionWithTitle:label
                                                  style:UIAlertActionStyleDefault
                                                handler:^(__unused UIAlertAction *a) {
             ttcSetFontMode(m);
-            [weakSelf updateFontBtnTitle];
+            [self updateFontBtnTitle];
             if (ttcIsAtLeastIOS(13, 0)) {
                 for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
                     if ([scene isKindOfClass:[UIWindowScene class]]) {
