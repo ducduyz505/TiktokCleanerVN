@@ -76,7 +76,7 @@ static UIFont *ttcMapFont(UIFont *origFont) {
 }
 
 // ============================================================================
-// 1. QUÉT & DỌN DẸP TỆP RÁC THEO TỪNG NHÁNH
+// 1. QUÉT & DỌN DẸP TỆP RÁC (CHỈ CHẠY KHI MỞ BẢNG CLEANER)
 // ============================================================================
 static NSString *ttcGurdCachePath(void) {
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -385,7 +385,7 @@ static void ttcScanJunkMB(double *outCacheMB, double *outTmpMB, double *outGurdM
     [_cardView addSubview:_dividerView];
 
     _totalSummaryLabel = [[UILabel alloc] init];
-    _totalSummaryLabel.text = @"Tổng cộng có thể giải phóng: ~0.0 MB";
+    _totalSummaryLabel.text = @"Đang tính dung lượng...";
     _totalSummaryLabel.textColor = [UIColor colorWithWhite:0.62f alpha:1.0f];
     _totalSummaryLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     _totalSummaryLabel.textAlignment = NSTextAlignmentCenter;
@@ -427,7 +427,17 @@ static void ttcScanJunkMB(double *outCacheMB, double *outTmpMB, double *outGurdM
     _footerLabel.textAlignment = NSTextAlignmentCenter;
     [_scrollView addSubview:_footerLabel];
 
-    [self refreshSizesWithCleanedFlag:NO];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        double cacheMB = 0, tmpMB = 0, gurdMB = 0, totalMB = 0;
+        ttcScanJunkMB(&cacheMB, &tmpMB, &gurdMB, &totalMB);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_cacheSizeLabel.text = [NSString stringWithFormat:@"%.1f MB", cacheMB];
+            self->_tmpSizeLabel.text = [NSString stringWithFormat:@"%.1f MB", tmpMB];
+            self->_gurdSizeLabel.text = [NSString stringWithFormat:@"%.1f MB", gurdMB];
+            self->_totalSummaryLabel.text = [NSString stringWithFormat:@"Tổng cộng có thể giải phóng: ~%.1f MB", totalMB];
+            [self->_ringView setValueMB:totalMB cleaned:NO];
+        });
+    });
 }
 
 - (void)updateFontBtnTitle {
@@ -592,7 +602,7 @@ static void ttcScanJunkMB(double *outCacheMB, double *outTmpMB, double *outGurdM
 @end
 
 // ============================================================================
-// 4. HELPER MỞ BẢNG & GẮN KHỐI DƯỚI ASJ / TRANG CÀI ĐẶT (CẢ IPA TRẮNG)
+// 4. HELPER MỞ BẢNG & GẮN KHỐI SIÊU NHẸ DƯỚI CÀI ĐẶT / HỒ SƠ / TÀI KHOẢN
 // ============================================================================
 static UIWindow *ttcKeyWindow(void) {
     if (ttcIsAtLeastIOS(13, 0)) {
@@ -641,104 +651,75 @@ static void ttcPresentCleanerVC(void) {
 }
 @end
 
-static NSString *ttcCurrentJunkBadgeText(void) {
-    double totalMB = 0;
-    ttcScanJunkMB(NULL, NULL, NULL, &totalMB);
-    if (totalMB < 0.1) {
-        return @"🧹 TikTokCleaner • Rác: 0.0 MB (Sạch)";
-    }
-    return [NSString stringWithFormat:@"🧹 TikTokCleaner • Có %.1f MB rác", totalMB];
-}
-
-static BOOL ttcViewContainsAnyKeyword(UIView *view, NSArray<NSString *> *keywords, int depth) {
-    if (!view || depth > 12) return NO;
-
-    if ([view isKindOfClass:[UILabel class]]) {
-        NSString *txt = ((UILabel *)view).text ?: @"";
-        for (NSString *kw in keywords) {
-            if ([txt containsString:kw]) {
-                return YES;
-            }
-        }
-    }
-
-    for (UIView *sub in view.subviews) {
-        if (ttcViewContainsAnyKeyword(sub, keywords, depth + 1)) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-static BOOL ttcShouldAttachBelowASJOrSettings(UITableView *tv) {
+static BOOL ttcIsSettingsOrTargetController(UITableView *tv) {
     if (!tv || tv.bounds.size.width < 120) return NO;
 
-    if (ttcViewContainsAnyKeyword(tv, @[@"ASJTok", @"ASJ tools", @"ASJ"], 0)) {
-        return YES;
-    }
-
     UIResponder *r = tv;
-    while (r) {
+    int steps = 0;
+    while (r && steps < 12) {
         if ([r isKindOfClass:[UIViewController class]]) {
             NSString *cls = NSStringFromClass([r class]);
             if ([cls containsString:@"Setting"] ||
-                [cls containsString:@"Profile"] ||
-                [cls containsString:@"Account"]) {
+                [cls containsString:@"Account"] ||
+                [cls containsString:@"Privacy"] ||
+                [cls containsString:@"Profile"]) {
+                return YES;
+            }
+            NSString *title = ((UIViewController *)r).title ?: @"";
+            if ([title containsString:@"Cài đặt"] ||
+                [title containsString:@"Settings"] ||
+                [title containsString:@"Quyền riêng tư"] ||
+                [title containsString:@"Hồ sơ"] ||
+                [title containsString:@"Tài khoản"]) {
                 return YES;
             }
         }
         r = [r nextResponder];
+        steps++;
+    }
+    return NO;
+}
+
+static void ttcAttachLightFooterIfNeeded(UITableView *tv) {
+    if (!ttcIsSettingsOrTargetController(tv)) return;
+    if (tv.tableFooterView && tv.tableFooterView.tag == kTTCBelowASJTag) return;
+
+    UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tv.bounds.size.width, 78)];
+    wrap.tag = kTTCBelowASJTag;
+    wrap.backgroundColor = [UIColor clearColor];
+
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(16, 10, tv.bounds.size.width - 32, 58)];
+    box.tag = kTTCBoxTag;
+    box.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    box.backgroundColor = [UIColor colorWithRed:0.11f green:0.12f blue:0.16f alpha:0.98f];
+    box.layer.cornerRadius = 14.0f;
+    box.layer.borderWidth = 1.2f;
+    box.layer.borderColor = [UIColor colorWithRed:0.12f green:0.86f blue:0.96f alpha:0.65f].CGColor;
+
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    btn.tag = kTTCBtnTag;
+    btn.frame = box.bounds;
+    btn.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    btn.tintColor = [UIColor colorWithRed:0.18f green:0.90f blue:1.0f alpha:1.0f];
+    btn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
+    [btn setTitle:@"🧹 TikTokCleaner • Dọn rác & Font" forState:UIControlStateNormal];
+
+    SEL act = NSSelectorFromString(@"ttcOpenCleaner");
+    Class helperCls = objc_getClass("TTCQuickMenuHelper");
+    if (helperCls && [helperCls respondsToSelector:act]) {
+        [btn addTarget:helperCls action:act forControlEvents:UIControlEventTouchUpInside];
     }
 
-    return ttcViewContainsAnyKeyword(tv, @[
-        @"Cài đặt và quyền riêng tư",
-        @"Settings and privacy",
-        @"Số dư",
-        @"Trung tâm hoạt động"
-    ], 0);
+    [box addSubview:btn];
+    [wrap addSubview:box];
+    tv.tableFooterView = wrap;
 }
 
 %hook UITableView
-- (void)layoutSubviews {
+- (void)didMoveToWindow {
     %orig;
-    if (!ttcShouldAttachBelowASJOrSettings(self)) return;
-
-    UIView *wrap = [self viewWithTag:kTTCBelowASJTag];
-    if (!wrap) {
-        wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 78)];
-        wrap.tag = kTTCBelowASJTag;
-        wrap.backgroundColor = [UIColor clearColor];
-
-        UIView *box = [[UIView alloc] initWithFrame:CGRectMake(16, 10, self.bounds.size.width - 32, 58)];
-        box.tag = kTTCBoxTag;
-        box.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        box.backgroundColor = [UIColor colorWithRed:0.11f green:0.12f blue:0.16f alpha:0.98f];
-        box.layer.cornerRadius = 14.0f;
-        box.layer.borderWidth = 1.2f;
-        box.layer.borderColor = [UIColor colorWithRed:0.12f green:0.86f blue:0.96f alpha:0.65f].CGColor;
-
-        UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-        btn.tag = kTTCBtnTag;
-        btn.frame = box.bounds;
-        btn.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        btn.tintColor = [UIColor colorWithRed:0.18f green:0.90f blue:1.0f alpha:1.0f];
-        btn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
-
-        SEL act = NSSelectorFromString(@"ttcOpenCleaner");
-        Class helperCls = objc_getClass("TTCQuickMenuHelper");
-        if (helperCls && [helperCls respondsToSelector:act]) {
-            [btn addTarget:helperCls action:act forControlEvents:UIControlEventTouchUpInside];
-        }
-
-        [box addSubview:btn];
-        [wrap addSubview:box];
-        self.tableFooterView = wrap;
-    }
-
-    UIView *box = [wrap viewWithTag:kTTCBoxTag];
-    UIButton *btn = (UIButton *)[box viewWithTag:kTTCBtnTag];
-    if (btn) {
-        [btn setTitle:ttcCurrentJunkBadgeText() forState:UIControlStateNormal];
+    if (self.window) {
+        ttcAttachLightFooterIfNeeded(self);
     }
 }
 %end
