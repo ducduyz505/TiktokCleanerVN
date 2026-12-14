@@ -1,24 +1,78 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-static NSString * const kTTCFloatingBtnKey = @"TTC_FloatingCleanerBtnEnabled";
-static NSInteger const kTTCHeaderTag = 778811;
-static NSInteger const kTTCFloatingBtnTag = 778822;
+static NSString * const kTTCFontStyleKey = @"TTC_FontStyleMode";
+// 0: Mặc định, 1: Avenir Next, 2: Menlo, 3: System Rounded, 4: Georgia, 5: Courier New, 6: Helvetica Neue
 
-static BOOL ttcFloatingBtnEnabled(void) {
+static NSInteger const kTTCBelowASJTag = 889955;
+static NSInteger const kTTCBoxTag = 991001;
+static NSInteger const kTTCBtnTag = 991002;
+
+static NSInteger ttcFontMode(void) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    return [ud objectForKey:kTTCFloatingBtnKey] ? [ud boolForKey:kTTCFloatingBtnKey] : YES;
+    return [ud objectForKey:kTTCFontStyleKey] ? [ud integerForKey:kTTCFontStyleKey] : 0;
 }
 
-static void ttcSetFloatingBtnEnabled(BOOL enabled) {
+static void ttcSetFontMode(NSInteger mode) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    [ud setBool:enabled forKey:kTTCFloatingBtnKey];
+    [ud setInteger:mode forKey:kTTCFontStyleKey];
     [ud synchronize];
+}
+
+static NSString *ttcFontModeName(NSInteger mode) {
+    switch (mode) {
+        case 1: return @"Avenir Next";
+        case 2: return @"Menlo";
+        case 3: return @"System Rounded";
+        case 4: return @"Georgia";
+        case 5: return @"Courier New";
+        case 6: return @"Helvetica Neue";
+        default: return @"Mặc định";
+    }
 }
 
 static BOOL ttcIsAtLeastIOS(NSInteger major, NSInteger minor) {
     NSOperatingSystemVersion ver = { major, minor, 0 };
     return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:ver];
+}
+
+static UIFont *ttcMapFont(UIFont *origFont) {
+    NSInteger mode = ttcFontMode();
+    if (mode == 0 || !origFont) return origFont;
+
+    CGFloat size = origFont.pointSize > 0 ? origFont.pointSize : 14.0f;
+    UIFont *mapped = nil;
+
+    switch (mode) {
+        case 1:
+            mapped = [UIFont fontWithName:@"AvenirNext-Medium" size:size] ?: [UIFont fontWithName:@"AvenirNext-Regular" size:size];
+            break;
+        case 2:
+            mapped = [UIFont fontWithName:@"Menlo-Regular" size:size] ?: [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
+            break;
+        case 3:
+            if (ttcIsAtLeastIOS(13, 0)) {
+                UIFont *base = [UIFont systemFontOfSize:size weight:UIFontWeightRegular];
+                UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
+                if (desc) {
+                    mapped = [UIFont fontWithDescriptor:desc size:size];
+                }
+            }
+            break;
+        case 4:
+            mapped = [UIFont fontWithName:@"Georgia" size:size];
+            break;
+        case 5:
+            mapped = [UIFont fontWithName:@"CourierNewPSMT" size:size] ?: [UIFont fontWithName:@"Courier New" size:size];
+            break;
+        case 6:
+            mapped = [UIFont fontWithName:@"HelveticaNeue" size:size] ?: [UIFont fontWithName:@"Helvetica Neue" size:size];
+            break;
+        default:
+            break;
+    }
+
+    return mapped ?: origFont;
 }
 
 // ============================================================================
@@ -81,6 +135,22 @@ static unsigned long long ttcCleanPathContents(NSString *path, NSFileManager *fm
 
 static double ttcBytesToMB(unsigned long long bytes) {
     return (double)bytes / (1024.0 * 1024.0);
+}
+
+static void ttcScanJunkMB(double *outCacheMB, double *outTmpMB, double *outGurdMB, double *outTotalMB) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *cacheDir = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject] ?: @"";
+    NSString *tmpDir = NSTemporaryDirectory() ?: @"";
+    NSString *gurdDir = ttcGurdCachePath();
+
+    double cMB = ttcBytesToMB(ttcDirectorySizeAtPath(cacheDir, fm));
+    double tMB = ttcBytesToMB(ttcDirectorySizeAtPath(tmpDir, fm));
+    double gMB = ttcBytesToMB(ttcDirectorySizeAtPath(gurdDir, fm));
+
+    if (outCacheMB) *outCacheMB = cMB;
+    if (outTmpMB) *outTmpMB = tMB;
+    if (outGurdMB) *outGurdMB = gMB;
+    if (outTotalMB) *outTotalMB = cMB + tMB + gMB;
 }
 
 // ============================================================================
@@ -209,7 +279,7 @@ static double ttcBytesToMB(unsigned long long bytes) {
 @end
 
 // ============================================================================
-// 3. MÀN HÌNH CHÍNH TIKTOKCLEANER (DARK UI)
+// 3. MÀN HÌNH CHÍNH TIKTOKCLEANER (DARK UI + CUSTOM FONT)
 // ============================================================================
 @interface TTCJunkCleanerViewController : UIViewController
 @property (nonatomic, strong) UIScrollView *scrollView;
@@ -227,8 +297,7 @@ static double ttcBytesToMB(unsigned long long bytes) {
 @property (nonatomic, strong) UILabel *totalSummaryLabel;
 @property (nonatomic, strong) UIButton *cleanButton;
 @property (nonatomic, strong) CAGradientLayer *cleanBtnGradient;
-@property (nonatomic, strong) UILabel *hintUnderBtnLabel;
-@property (nonatomic, strong) UIButton *toggleFloatingBtn;
+@property (nonatomic, strong) UIButton *fontPickerBtn;
 @property (nonatomic, strong) UILabel *footerLabel;
 @end
 
@@ -255,7 +324,7 @@ static double ttcBytesToMB(unsigned long long bytes) {
     [_scrollView addSubview:_titleLabel];
 
     _subtitleLabel = [[UILabel alloc] init];
-    _subtitleLabel.text = @"Bộ công cụ dọn dẹp tệp rác & tối ưu bộ nhớ";
+    _subtitleLabel.text = @"Bộ công cụ dọn dẹp tệp rác & tùy chỉnh font";
     _subtitleLabel.textColor = [UIColor colorWithWhite:0.65f alpha:1.0f];
     _subtitleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     _subtitleLabel.textAlignment = NSTextAlignmentCenter;
@@ -333,23 +402,16 @@ static double ttcBytesToMB(unsigned long long bytes) {
     [_cleanButton addTarget:self action:@selector(runCleanNow) forControlEvents:UIControlEventTouchUpInside];
     [_scrollView addSubview:_cleanButton];
 
-    _hintUnderBtnLabel = [[UILabel alloc] init];
-    _hintUnderBtnLabel.text = @"Giải phóng dung lượng để TikTok mượt mà hơn 😎😎";
-    _hintUnderBtnLabel.textColor = [UIColor colorWithWhite:0.58f alpha:1.0f];
-    _hintUnderBtnLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
-    _hintUnderBtnLabel.textAlignment = NSTextAlignmentCenter;
-    [_scrollView addSubview:_hintUnderBtnLabel];
-
-    _toggleFloatingBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    _toggleFloatingBtn.backgroundColor = [UIColor colorWithRed:0.13f green:0.13f blue:0.17f alpha:0.95f];
-    _toggleFloatingBtn.layer.cornerRadius = 14.0f;
-    _toggleFloatingBtn.layer.borderWidth = 1.0f;
-    _toggleFloatingBtn.layer.borderColor = [UIColor colorWithWhite:1.0f alpha:0.08f].CGColor;
-    [_toggleFloatingBtn setTitleColor:[UIColor colorWithWhite:0.82f alpha:1.0f] forState:UIControlStateNormal];
-    _toggleFloatingBtn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-    [_toggleFloatingBtn addTarget:self action:@selector(toggleFloatingPill) forControlEvents:UIControlEventTouchUpInside];
-    [_scrollView addSubview:_toggleFloatingBtn];
-    [self updateToggleBtnTitle];
+    _fontPickerBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    _fontPickerBtn.backgroundColor = [UIColor colorWithRed:0.14f green:0.15f blue:0.20f alpha:0.98f];
+    _fontPickerBtn.layer.cornerRadius = 14.0f;
+    _fontPickerBtn.layer.borderWidth = 1.0f;
+    _fontPickerBtn.layer.borderColor = [UIColor colorWithRed:0.12f green:0.86f blue:0.96f alpha:0.35f].CGColor;
+    [_fontPickerBtn setTitleColor:[UIColor colorWithRed:0.25f green:0.90f blue:1.0f alpha:1.0f] forState:UIControlStateNormal];
+    _fontPickerBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [_fontPickerBtn addTarget:self action:@selector(openFontPicker) forControlEvents:UIControlEventTouchUpInside];
+    [_scrollView addSubview:_fontPickerBtn];
+    [self updateFontBtnTitle];
 
     _footerLabel = [[UILabel alloc] init];
     _footerLabel.text = @"Dev by Đức Duy👑 • TikTokCleaner • Phiên bản 2.50.505";
@@ -361,281 +423,13 @@ static double ttcBytesToMB(unsigned long long bytes) {
     [self refreshSizesWithCleanedFlag:NO];
 }
 
-- (void)updateToggleBtnTitle {
-    BOOL on = ttcFloatingBtnEnabled();
-    [_toggleFloatingBtn setTitle:(on ? @"👁️ Đang bật nút nổi góc màn hình (Chạm để ẩn)" : @"👁️‍🗨️ Đang ẩn nút nổi (Mở lại trong Cài đặt)")
-                        forState:UIControlStateNormal];
+- (void)updateFontBtnTitle {
+    [_fontPickerBtn setTitle:[NSString stringWithFormat:@"🔤 Custom Font: %@", ttcFontModeName(ttcFontMode())]
+                  forState:UIControlStateNormal];
 }
 
-- (UILabel *)makeRowInCard:(UIView *)card yOffset:(CGFloat)y icon:(NSString *)icon title:(NSString *)title subtitle:(NSString *)sub {
-    UILabel *iconLbl = [[UILabel alloc] initWithFrame:CGRectMake(14, y + 4, 30, 30)];
-    iconLbl.text = icon;
-    iconLbl.font = [UIFont systemFontOfSize:20];
-    iconLbl.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:iconLbl];
-
-    UILabel *tLbl = [[UILabel alloc] initWithFrame:CGRectMake(50, y, 190, 20)];
-    tLbl.text = title;
-    tLbl.textColor = [UIColor whiteColor];
-    tLbl.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    [card addSubview:tLbl];
-
-    UILabel *sLbl = [[UILabel alloc] initWithFrame:CGRectMake(50, y + 20, 200, 16)];
-    sLbl.text = sub;
-    sLbl.textColor = [UIColor colorWithWhite:0.55f alpha:1.0f];
-    sLbl.font = [UIFont systemFontOfSize:11];
-    [card addSubview:sLbl];
-
-    UILabel *valLbl = [[UILabel alloc] initWithFrame:CGRectMake(0, y + 8, 100, 22)];
-    valLbl.text = @"0.0 MB";
-    valLbl.textColor = [UIColor whiteColor];
-    valLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
-    valLbl.textAlignment = NSTextAlignmentRight;
-    valLbl.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    [card addSubview:valLbl];
-
-    return valLbl;
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    _scrollView.frame = self.view.bounds;
-
-    CGFloat w = CGRectGetWidth(self.view.bounds);
-    CGFloat margin = 16.0f;
-    CGFloat contentW = w - margin * 2.0f;
-
-    _grabberView.frame = CGRectMake((w - 36.0f) * 0.5f, 8.0f, 36.0f, 5.0f);
-    _titleLabel.frame = CGRectMake(70.0f, 20.0f, w - 140.0f, 26.0f);
-    _subtitleLabel.frame = CGRectMake(20.0f, 46.0f, w - 40.0f, 18.0f);
-    _doneButton.frame = CGRectMake(w - margin - 68.0f, 22.0f, 68.0f, 34.0f);
-
-    CGFloat ringSize = 210.0f;
-    _ringView.frame = CGRectMake((w - ringSize) * 0.5f, 74.0f, ringSize, ringSize);
-
-    CGFloat cardTop = CGRectGetMaxY(_ringView.frame) + 12.0f;
-    CGFloat cardH = 236.0f;
-    _cardView.frame = CGRectMake(margin, cardTop, contentW, cardH);
-    _cardHeaderLabel.frame = CGRectMake(14.0f, 12.0f, contentW - 28.0f, 16.0f);
-    _dividerView.frame = CGRectMake(14.0f, cardH - 36.0f, contentW - 28.0f, 1.0f);
-    _totalSummaryLabel.frame = CGRectMake(14.0f, cardH - 30.0f, contentW - 28.0f, 22.0f);
-
-    for (UIView *sub in _cardView.subviews) {
-        if ([sub isKindOfClass:[UILabel class]] && sub != _cardHeaderLabel && sub != _totalSummaryLabel) {
-            UILabel *l = (UILabel *)sub;
-            if (l.textAlignment == NSTextAlignmentRight) {
-                l.frame = CGRectMake(contentW - 114.0f, CGRectGetMinY(l.frame), 100.0f, 22.0f);
-            }
-        }
-    }
-
-    CGFloat btnTop = CGRectGetMaxY(_cardView.frame) + 16.0f;
-    _cleanButton.frame = CGRectMake(margin, btnTop, contentW, 48.0f);
-    _cleanBtnGradient.frame = _cleanButton.bounds;
-
-    _hintUnderBtnLabel.frame = CGRectMake(margin, CGRectGetMaxY(_cleanButton.frame) + 8.0f, contentW, 16.0f);
-
-    CGFloat toggleTop = CGRectGetMaxY(_hintUnderBtnLabel.frame) + 14.0f;
-    _toggleFloatingBtn.frame = CGRectMake(margin, toggleTop, contentW, 42.0f);
-
-    _footerLabel.frame = CGRectMake(margin, CGRectGetMaxY(_toggleFloatingBtn.frame) + 14.0f, contentW, 16.0f);
-
-    _scrollView.contentSize = CGSizeMake(w, CGRectGetMaxY(_footerLabel.frame) + 24.0f);
-}
-
-- (void)refreshSizesWithCleanedFlag:(BOOL)cleaned {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *cacheDir = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject] ?: @"";
-    NSString *tmpDir = NSTemporaryDirectory() ?: @"";
-    NSString *gurdDir = ttcGurdCachePath();
-
-    double cacheMB = ttcBytesToMB(ttcDirectorySizeAtPath(cacheDir, fm));
-    double tmpMB = ttcBytesToMB(ttcDirectorySizeAtPath(tmpDir, fm));
-    double gurdMB = ttcBytesToMB(ttcDirectorySizeAtPath(gurdDir, fm));
-    double totalMB = cacheMB + tmpMB + gurdMB;
-
-    _cacheSizeLabel.text = [NSString stringWithFormat:@"%.1f MB", cacheMB];
-    _tmpSizeLabel.text = [NSString stringWithFormat:@"%.1f MB", tmpMB];
-    _gurdSizeLabel.text = [NSString stringWithFormat:@"%.1f MB", gurdMB];
-    _totalSummaryLabel.text = [NSString stringWithFormat:@"Tổng cộng có thể giải phóng: ~%.1f MB", totalMB];
-    [_ringView setValueMB:totalMB cleaned:cleaned];
-}
-
-- (void)runCleanNow {
-    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *cacheDir = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES) firstObject] ?: @"";
-    NSString *tmpDir = NSTemporaryDirectory() ?: @"";
-    NSString *gurdDir = ttcGurdCachePath();
-
-    unsigned long long freedBytes = 0;
-    freedBytes += ttcCleanPathContents(cacheDir, fm);
-    freedBytes += ttcCleanPathContents(tmpDir, fm);
-    freedBytes += ttcCleanPathContents(gurdDir, fm);
-
-    [self refreshSizesWithCleanedFlag:YES];
-
-    NSString *msg = [NSString stringWithFormat:@"Đã giải phóng ~%.2f MB (Caches, tmp và gurd_cache).", ttcBytesToMB(freedBytes)];
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Hoàn tất dọn dẹp"
-                                                                message:msg
-                                                         preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
-
-- (void)toggleFloatingPill {
-    BOOL next = !ttcFloatingBtnEnabled();
-    ttcSetFloatingBtnEnabled(next);
-    [self updateToggleBtnTitle];
-
-    if (!next) {
-        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if ([scene isKindOfClass:[UIWindowScene class]]) {
-                for (UIWindow *w in ((UIWindowScene *)scene).windows) {
-                    [[w viewWithTag:kTTCFloatingBtnTag] removeFromSuperview];
-                }
-            }
-        }
-    }
-}
-
-- (void)closeVC {
-    [self dismissViewControllerAnimated:YES completion:nil];
-}
-
-@end
-
-// ============================================================================
-// 4. HELPER MỞ BẢNG & CHÈN NÚT GIỐNG MẪU ESIGN
-// ============================================================================
-static UIWindow *ttcKeyWindow(void) {
-    if (ttcIsAtLeastIOS(13, 0)) {
-        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (scene.activationState == UISceneActivationStateForegroundActive &&
-                [scene isKindOfClass:[UIWindowScene class]]) {
-                UIWindowScene *ws = (UIWindowScene *)scene;
-                for (UIWindow *win in ws.windows) {
-                    if (win.isKeyWindow) return win;
-                }
-                if (ws.windows.count > 0) return ws.windows.firstObject;
-            }
-        }
-    }
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    return [UIApplication sharedApplication].keyWindow;
-#pragma clang diagnostic pop
-}
-
-static UIViewController *ttcTopVC(void) {
-    UIViewController *top = ttcKeyWindow().rootViewController;
-    while (top.presentedViewController) {
-        top = top.presentedViewController;
-    }
-    return top;
-}
-
-static void ttcPresentCleanerVC(void) {
-    UIViewController *host = ttcTopVC();
-    if (!host || [host isKindOfClass:[TTCJunkCleanerViewController class]]) return;
-
-    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-    TTCJunkCleanerViewController *vc = [[TTCJunkCleanerViewController alloc] init];
-    vc.modalPresentationStyle = UIModalPresentationPageSheet;
-    [host presentViewController:vc animated:YES completion:nil];
-}
-
-@interface TTCQuickMenuHelper : NSObject
-+ (void)ttcOpenCleaner;
-@end
-
-@implementation TTCQuickMenuHelper
-+ (void)ttcOpenCleaner {
-    ttcPresentCleanerVC();
-}
-@end
-
-static void ttcEnsureFloatingCleanerButton(UIWindow *win) {
-    if (!win || !ttcFloatingBtnEnabled()) return;
-    if ([win viewWithTag:kTTCFloatingBtnTag]) {
-        [win bringSubviewToFront:[win viewWithTag:kTTCFloatingBtnTag]];
-        return;
-    }
-
-    CGFloat w = win.bounds.size.width;
-    CGFloat h = win.bounds.size.height;
-    if (w < 200 || h < 300) return;
-
-    UIButton *pill = [UIButton buttonWithType:UIButtonTypeSystem];
-    pill.tag = kTTCFloatingBtnTag;
-    pill.frame = CGRectMake(w - 96, h - 220, 84, 32);
-    pill.backgroundColor = [UIColor colorWithWhite:0.08f alpha:0.80f];
-    pill.layer.cornerRadius = 16.0f;
-    pill.layer.borderWidth = 0.8f;
-    pill.layer.borderColor = [UIColor colorWithWhite:1.0f alpha:0.24f].CGColor;
-    pill.tintColor = [UIColor whiteColor];
-    pill.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-    [pill setTitle:@"🧹 Dọn rác" forState:UIControlStateNormal];
-
-    SEL act = NSSelectorFromString(@"ttcOpenCleaner");
-    Class helperCls = objc_getClass("TTCQuickMenuHelper");
-    if (helperCls && [helperCls respondsToSelector:act]) {
-        [pill addTarget:helperCls action:act forControlEvents:UIControlEventTouchUpInside];
-    }
-
-    [win addSubview:pill];
-}
-
-static BOOL ttcIsSettingsOrProfileTableView(UITableView *tv) {
-    UIResponder *r = tv;
-    while (r) {
-        if ([r isKindOfClass:[UIViewController class]]) {
-            NSString *cls = NSStringFromClass([r class]);
-            if ([cls containsString:@"Setting"] ||
-                [cls containsString:@"Profile"] ||
-                [cls containsString:@"User"] ||
-                [cls containsString:@"Mine"] ||
-                [cls containsString:@"Me"]) {
-                return YES;
-            }
-        }
-        r = [r nextResponder];
-    }
-    return NO;
-}
-
-%hook UIWindow
-- (void)layoutSubviews {
-    %orig;
-    if (self.tag != kTTCFloatingBtnTag) {
-        ttcEnsureFloatingCleanerButton(self);
-    }
-}
-%end
-
-%hook UITableView
-- (void)layoutSubviews {
-    %orig;
-    if (self.bounds.size.width < 120) return;
-    if (!ttcIsSettingsOrProfileTableView(self)) return;
-    if ([self viewWithTag:kTTCHeaderTag]) return;
-
-    UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 56)];
-    wrap.tag = kTTCHeaderTag;
-    wrap.backgroundColor = [UIColor clearColor];
-
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-    btn.frame = CGRectMake(16, 8, self.bounds.size.width - 32, 40);
-    btn.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    btn.backgroundColor = [UIColor colorWithWhite:1.0f alpha:0.12f];
-    btn.layer.cornerRadius = 10.0f;
-    btn.tintColor = [UIColor colorWithRed:0.12f green:0.86f blue:0.96f alpha:1.0f];
-    btn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    [btn setTitle:@"🧹 TikTokCleaner • Dọn rác & Cache (Đức Duy)" forState:UIControlStateNormal];
-    [btn addTarget:[TTCQuickMenuHelper class] action:@selector(ttcOpenCleaner) forControlEvents:UIControlEventTouchUpInside];
-
-    [wrap addSubview:btn];
-    self.tableHeaderView = wrap;
-}
-%end
+- (void)openFontPicker {
+    NSInteger cur = ttcFontMode();
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Chọn kiểu font chữ"
+                                                                  message:[NSString stringWithFormat:@"Đang dùng: %@", ttcFontModeName(cur)]
+                                                           preferredStyle:
